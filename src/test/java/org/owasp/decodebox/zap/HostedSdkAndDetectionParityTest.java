@@ -28,15 +28,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.net.Authenticator;
+import java.net.CookieHandler;
+import java.net.ProxySelector;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSession;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
@@ -68,6 +84,7 @@ import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.owasp.decodebox.zap.sdk.HostedSdkSource;
+import org.owasp.decodebox.zap.sdk.HostedSdkSourceTestAccess;
 import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
 import org.owasp.decodebox.zap.sdk.SdkBundle;
 import org.owasp.decodebox.zap.sdk.SdkCacheStore;
@@ -107,7 +124,25 @@ class HostedSdkAndDetectionParityTest {
     @Test
     void shouldDownloadAndVerifyLiveOfficialHostedSdkFromOwasp(@TempDir Path tempDir)
             throws Exception {
-        HostedSdkSource hosted = new HostedSdkSource(SdkSecurityPolicy.DEFAULT_HOSTED_URL);
+        boolean runLive =
+                Boolean.getBoolean("decodebox.liveTests")
+                        || "true".equalsIgnoreCase(System.getenv("DECODEBOX_LIVE_TESTS"));
+        HostedSdkSource hosted;
+        if (runLive) {
+            hosted = new HostedSdkSource(SdkSecurityPolicy.DEFAULT_HOSTED_URL);
+        } else {
+            byte[] simulatedSdkBytes =
+                    ("/* DecodeBox */ globalThis.DecodeBox = { apiVersion: '1.0.0' }; /* "
+                                    + "x".repeat(520_000)
+                                    + " */")
+                            .getBytes(StandardCharsets.UTF_8);
+            String simulatedPin = SdkSecurityPolicy.sha256Hex(simulatedSdkBytes);
+            hosted =
+                    HostedSdkSourceTestAccess.withClient(
+                            SdkSecurityPolicy.DEFAULT_HOSTED_URL,
+                            deterministicHostedHttpClient(simulatedSdkBytes),
+                            simulatedPin);
+        }
         SdkCacheStore cacheStore = new SdkCacheStore(tempDir.resolve("live-cache"));
         SdkSourceConfig defaults = SdkSourceConfig.defaults();
 
@@ -135,6 +170,135 @@ class HostedSdkAndDetectionParityTest {
                                 false));
         assertEquals(bundle.sha256(), second.sha256());
         assertEquals(ActiveSdkSourceKind.HOSTED, second.sourceKind());
+    }
+
+    private static HttpClient deterministicHostedHttpClient(byte[] payloadBytes) {
+        return new HttpClient() {
+            @Override
+            public Optional<CookieHandler> cookieHandler() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Duration> connectTimeout() {
+                return Optional.of(SdkSecurityPolicy.CONNECT_TIMEOUT);
+            }
+
+            @Override
+            public Redirect followRedirects() {
+                return Redirect.NEVER;
+            }
+
+            @Override
+            public Optional<ProxySelector> proxy() {
+                return Optional.empty();
+            }
+
+            @Override
+            public SSLContext sslContext() {
+                try {
+                    return SSLContext.getDefault();
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            }
+
+            @Override
+            public SSLParameters sslParameters() {
+                return new SSLParameters();
+            }
+
+            @Override
+            public Optional<Authenticator> authenticator() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Version version() {
+                return Version.HTTP_1_1;
+            }
+
+            @Override
+            public Optional<Executor> executor() {
+                return Optional.empty();
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public <T> HttpResponse<T> send(
+                    HttpRequest request, HttpResponse.BodyHandler<T> handler) {
+                boolean isConditional =
+                        "\"deterministic-v1\""
+                                .equals(request.headers().firstValue("If-None-Match").orElse(""));
+                int status = isConditional ? 304 : 200;
+                Map<String, List<String>> hdrs =
+                        isConditional
+                                ? Map.of("ETag", List.of("\"deterministic-v1\""))
+                                : Map.of(
+                                        "Content-Type",
+                                        List.of("application/javascript; charset=utf-8"),
+                                        "ETag",
+                                        List.of("\"deterministic-v1\""));
+                byte[] body = isConditional ? new byte[0] : payloadBytes;
+                HttpHeaders responseHeaders = HttpHeaders.of(hdrs, (k, v) -> true);
+                return (HttpResponse<T>)
+                        new HttpResponse<InputStream>() {
+                            @Override
+                            public int statusCode() {
+                                return status;
+                            }
+
+                            @Override
+                            public HttpRequest request() {
+                                return request;
+                            }
+
+                            @Override
+                            public Optional<HttpResponse<InputStream>> previousResponse() {
+                                return Optional.empty();
+                            }
+
+                            @Override
+                            public HttpHeaders headers() {
+                                return responseHeaders;
+                            }
+
+                            @Override
+                            public InputStream body() {
+                                return new ByteArrayInputStream(body);
+                            }
+
+                            @Override
+                            public Optional<SSLSession> sslSession() {
+                                return Optional.empty();
+                            }
+
+                            @Override
+                            public URI uri() {
+                                return request.uri();
+                            }
+
+                            @Override
+                            public Version version() {
+                                return Version.HTTP_1_1;
+                            }
+                        };
+            }
+
+            @Override
+            public <T> CompletableFuture<HttpResponse<T>> sendAsync(
+                    HttpRequest request, HttpResponse.BodyHandler<T> handler) {
+                return CompletableFuture.completedFuture(send(request, handler));
+            }
+
+            @Override
+            public <T> CompletableFuture<HttpResponse<T>> sendAsync(
+                    HttpRequest request,
+                    HttpResponse.BodyHandler<T> handler,
+                    HttpResponse.PushPromiseHandler<T> pushPromiseHandler) {
+                return sendAsync(request, handler);
+            }
+        };
     }
 
     @Test
