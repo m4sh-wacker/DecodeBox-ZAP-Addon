@@ -1,17 +1,44 @@
-# ZAP Template Java Add-on
+# OWASP DecodeBox ZAP Add-on
 
-A template repo for a 3rd party [ZAP](https://www.zaproxy.org) Java add-on.
+A native [OWASP ZAP](https://www.zaproxy.org/) workbench add-on integrating the official [OWASP DecodeBox](https://decodebox.owasp.org/) encoding, decoding, inspection, hashing, and identification SDK directly inside ZAP.
 
-If you'd like to create your own ZAP add-on which could be published to the [ZAP Marketplace](https://www.zaproxy.org/addons/) then copy this repo and make the following changes:
+All payload processing executes locally inside ZAP's GraalJS runtime (`graaljs`) using the verified DecodeBox JavaScript SDK bundle—Workbench inputs and outputs are never sent to external servers.
 
-1. Rename the `youruser` directories to be your github name (or choose another package hierarchy which works better for you).
+## Features
 
-1. Change the add-on ID `addonjava` to be a new ID which is not already on the [ZAP Marketplace](https://www.zaproxy.org/addons/).
+- **Native OWASP DecodeBox Workbench**: Aligned with [https://decodebox.owasp.org/](https://decodebox.owasp.org/) (`#121314` Dark and `#ffffff` Light palettes with `#9d4edd` / `#5a189a` accent tokens, vector icons, line-numbered monospace editors, and status bar), independently themed from ZAP's global Look and Feel.
+- **Hosted & Self-Hosted SDK Modes**:
+  - **Hosted SDK (Default)**: `https://decodebox.owasp.org/api` with automatic startup health verification, HTTPS CA/hostname validation, and SHA-256 verification.
+  - **Self-hosted SDK**: Configurable custom endpoint (default `http://127.0.0.1:3000/api`), HTTPS CA enforcement for remote origins, loopback-only HTTP, and explicit approval / SHA-256 pinning for custom bundles.
+- **Operations Explorer & Recipe Builder (`Ctrl+K`)**: Category-grouped searchable operation selector, dynamic parameter controls, multi-step Recipe chaining with breakpoints/step-through execution, and Auto Bake with `STALE` indicator and `Ctrl+Enter` manual run.
+- **Live Inspection & Contextual Suggestions**: Automatic 220 ms debounced analysis (`DecodeBox.inspect()` and `DecodeBox.identify()`) showing decoded layer trees, evidence chips, hashes, defanged indicators, *Look deeper* probing, and separate contextual next-step **Suggestions** (`DecodeBox.hints()`).
+- **Saved Recipes Library (v1 JSON Import/Export)**: Persistent recipe storage inside ZAP's `config.xml` alongside upstream-compatible v1 JSON export/import (`decodebox-recipes.json`).
+- **Send to DecodeBox Context Menu**: Transfer selected text or full HTTP Request/Response messages/bodies from ZAP editors, tables, History, or Sites directly into the Input editor while focusing the DecodeBox tab.
 
-1. Change the code and help files to do whatever you want :smiley:
+## Requirements
 
-1. Deploy and test your app locally, e.g. using `./gradlew copyZapAddon`
+- OWASP ZAP `>= 2.16.0`
+- `graaljs` ZAP add-on `>= 0.9.0`
+- Java 17 (to build from source)
 
-1. Optional: Raise an [Issue](https://github.com/zaproxy/zaproxy/issues/new?assignees=&labels=marketplace&template=third-party-addon.yml) to get your add-on published on the [ZAP Marketplace](https://www.zaproxy.org/addons/).
+## Building and Installing Locally
 
-For more info on developing ZAP add-ons see https://www.zaproxy.org/docs/developer/
+Run formatting checks, unit/integration tests, and package the `.zap` add-on:
+
+```bash
+./gradlew check jarZapAddOn
+```
+
+The generated add-on package is written to `build/zapAddOn/bin/`.
+
+To deploy directly into your local ZAP profile directory for testing:
+
+```bash
+./gradlew copyZapAddOn
+```
+
+## Links
+
+- Official OWASP DecodeBox Web Workbench: https://decodebox.owasp.org/
+- Upstream DecodeBox SDK Project: https://github.com/OWASP/DecodeBox
+- License: Apache License 2.0

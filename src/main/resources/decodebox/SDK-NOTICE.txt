@@ -1,0 +1,13 @@
+OWASP DecodeBox JavaScript SDK Notice
+Source repository: https://github.com/OWASP/DecodeBox
+Official hosted SDK distribution endpoint: https://decodebox.owasp.org/api
+
+This ZAP add-on does NOT bundle an offline copy of decodebox.js.
+At runtime, it fetches, verifies (HTTPS + SHA-256), caches, and executes the official DecodeBox
+JavaScript SDK locally inside OWASP ZAP's GraalJS runtime.
+
+OWASP DecodeBox
+Copyright 2026 The OWASP Foundation and the OWASP DecodeBox contributors
+
+Licensed under the Apache License, Version 2.0.
+See https://www.apache.org/licenses/LICENSE-2.0
