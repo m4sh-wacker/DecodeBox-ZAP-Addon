@@ -8,27 +8,34 @@ plugins {
     id("org.zaproxy.common")
 }
 
-description = "A template for a 3rd party ZAP Java add-on."
+description =
+    "OWASP DecodeBox workbench add-on for ZAP — encode, decode, hash, inspect, and auto-detect data using the DecodeBox SDK."
 
 zapAddOn {
-    addOnId.set("addonjava")
-    addOnName.set("A Template Java Add-on")
-    zapVersion.set("2.16.0")
+    addOnId.set("decodebox")
+    addOnName.set("DecodeBox")
+    zapVersion.set(providers.gradleProperty("zapVersion").orElse("2.16.0"))
     addOnStatus.set(AddOnStatus.ALPHA)
 
-    releaseLink.set("https://github.com/youruser/javaexample/compare/v@PREVIOUS_VERSION@...v@CURRENT_VERSION@")
-    unreleasedLink.set("https://github.com/youruser/javaexample/compare/v@CURRENT_VERSION@...HEAD")
+    releaseLink.set(
+        "https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v@PREVIOUS_VERSION@...v@CURRENT_VERSION@",
+    )
+    unreleasedLink.set(
+        "https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v@CURRENT_VERSION@...HEAD",
+    )
 
     manifest {
-        author.set("ZAP Dev Team")
-        url.set("https://www.zaproxy.org/docs/desktop/addons/addonjava/")
-        repo.set("https://github.com/zaproxy/addon-java")
-        changesFile.set(tasks.named<ConvertMarkdownToHtml>("generateManifestChanges").flatMap { it.html })
+        author.set("Mohammad Hossein Sadeghian")
+        url.set("https://decodebox.owasp.org/")
+        repo.set("https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon")
+        changesFile.set(
+            tasks.named<ConvertMarkdownToHtml>("generateManifestChanges").flatMap { it.html },
+        )
 
         dependencies {
             addOns {
-                register("commonlib") {
-                    version.set(">= 1.36.0 & < 2.0.0")
+                register("graaljs") {
+                    version.set(">= 0.9.0")
                 }
             }
         }
@@ -48,5 +55,10 @@ spotless {
 }
 
 dependencies {
-    compileOnly("org.zaproxy.addon:commonlib:1.36.0")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }

@@ -1,0 +1,23 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">
+<html>
+<head>
+<title>DecodeBox</title>
+</head>
+<body>
+<h1>OWASP DecodeBox</h1>
+<p>
+OWASP DecodeBox native workbench for ZAP. Loads the DecodeBox JavaScript SDK locally inside
+ZAP's GraalJS scripting engine to encode, decode, inspect, hash-identify, and auto-detect payloads.
+</p>
+<h2>Workbench Features</h2>
+<ul>
+<li><strong>Main Work Panel &amp; Design System:</strong> Styled directly after OWASP DecodeBox dark (<code>#121314</code> / <code>#9d4edd</code>) and light (<code>#ffffff</code> / <code>#5a189a</code>) palettes with theme selection (Follow ZAP Theme, DecodeBox Dark, DecodeBox Light) without changing ZAP's global Look and Feel.</li>
+<li><strong>Unified Operations Explorer:</strong> Category-grouped searchable list (<code>Ctrl+K</code>) matching names, IDs, aliases, categories, and descriptions dynamically loaded from the active SDK.</li>
+<li><strong>Automatic Live Analysis (220 ms Debounce):</strong> Automatically runs <code>DecodeBox.inspect()</code> and <code>DecodeBox.identify()</code> on edits, pastes, and encoding switches, showing layer chains, confidence bars, evidence, defanged indicators, findings, hash identification, alternatives, <em>Look deeper</em>, and contextual next-step <strong>Suggestions</strong> (<code>DecodeBox.hints()</code>).</li>
+<li><strong>Auto Bake &amp; Saved Recipes:</strong> Auto Bake re-runs the active operation or recipe automatically, with an explicit <code>STALE</code> badge when disabled and manual <strong>Run</strong> (<code>Ctrl+Enter</code>). Recipes can be saved persistently in ZAP configuration or imported/exported using DecodeBox v1 JSON files (<code>decodebox-recipes.json</code>).</li>
+<li><strong>Native Send to DecodeBox Context Menu:</strong> Right-click selected text in Request, Response, Requester, headers, bodies, raw text views, or tables—or pick Request, Request Body, Response, or Response Body in History/Sites—to reopen/focus DecodeBox and inspect automatically inside GraalJS.</li>
+<li><strong>Line-Numbered Monospace Editors:</strong> Configurable font size, word wrap, byte/line counters, UTF-8/Raw bytes/Hex/Base64 inputs, lossless binary hexdump/Hex/Base64/JSON output views, and safe "To Input".</li>
+<li><strong>Configurable SDK Sources:</strong> Official Hosted SDK (<code>https://decodebox.owasp.org/api</code>) and Self-hosted SDK (default <code>http://127.0.0.1:3000/api</code>) verified over strict TLS + SHA-256 before execution inside ZAP's local GraalJS runtime, configured via the top-right Settings gear icon or <strong>Tools &gt; Options &gt; DecodeBox</strong>.</li>
+</ul>
+</body>
+</html>
