@@ -14,7 +14,7 @@ description =
 zapAddOn {
     addOnId.set("decodebox")
     addOnName.set("DecodeBox")
-    zapVersion.set("2.16.0")
+    zapVersion.set(providers.gradleProperty("zapVersion").orElse("2.16.0"))
     addOnStatus.set(AddOnStatus.ALPHA)
 
     releaseLink.set(
