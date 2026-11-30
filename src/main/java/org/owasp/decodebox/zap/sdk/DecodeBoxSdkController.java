@@ -249,6 +249,7 @@ public final class DecodeBoxSdkController {
                     if (persistApprovedIfSucceeded
                             && meta.getSha256() != null
                             && !meta.getSha256().isBlank()
+                            && !meta.getIntegrityMethod().contains("Bypassed")
                             && (meta.getSourceKind() == ActiveSdkSourceKind.SELF_HOSTED
                                     || (meta.getSourceKind() == ActiveSdkSourceKind.HOSTED
                                             && meta.getIntegrityMethod().contains("Approved")))) {

@@ -62,12 +62,7 @@ public final class HostedSdkSource implements SdkSource {
 
     @Override
     public SdkBundle load(SdkLoadRequest request) throws DecodeBoxSdkException {
-        String defaultPin =
-                defaultPinOverride != null
-                        ? defaultPinOverride
-                        : (SdkSecurityPolicy.DEFAULT_HOSTED_URL.equals(url)
-                                ? SdkSecurityPolicy.DEFAULT_HOSTED_SHA256
-                                : null);
-        return fetcher.fetchAndVerify(ActiveSdkSourceKind.HOSTED, url, true, defaultPin, request);
+        return fetcher.fetchAndVerify(
+                ActiveSdkSourceKind.HOSTED, url, true, defaultPinOverride, request);
     }
 }
