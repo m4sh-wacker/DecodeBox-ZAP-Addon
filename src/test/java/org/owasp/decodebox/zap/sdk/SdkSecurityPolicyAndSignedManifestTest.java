@@ -191,4 +191,76 @@ class SdkSecurityPolicyAndSignedManifestTest {
         assertEquals(0, SdkSecurityPolicy.compareSemver("", "0.0.0"));
         assertEquals(0, SdkSecurityPolicy.compareSemver(null, null));
     }
+
+    @Test
+    void shouldMatchOnlyExactOfficialHostedOriginWithoutSubstringsOrWildcards() {
+        for (String official :
+                new String[] {
+                    "https://decodebox.owasp.org/api",
+                    "https://decodebox.owasp.org:443/api",
+                    "https://decodebox.owasp.org",
+                    "https://DECODEBOX.OWASP.ORG/api",
+                    "https://DecodeBox.Owasp.Org/api?v=1"
+                }) {
+            assertTrue(
+                    SdkSecurityPolicy.isOfficialHostedOrigin(URI.create(official)),
+                    "Expected exact official HTTPS host match for: " + official);
+        }
+
+        for (String nonOfficial :
+                new String[] {
+                    // Wrong port on official hostname
+                    "https://decodebox.owasp.org:8443/api",
+                    "https://decodebox.owasp.org:80/api",
+                    "https://decodebox.owasp.org:3000/api",
+                    // Plain HTTP
+                    "http://decodebox.owasp.org/api",
+                    "http://decodebox.owasp.org:443/api",
+                    // Subdomains
+                    "https://sub.decodebox.owasp.org/api",
+                    "https://api.decodebox.owasp.org/api",
+                    "https://www.decodebox.owasp.org/api",
+                    // Lookalike / prefix / suffix / trailing dot / punycode domains
+                    "https://evil-decodebox.owasp.org/api",
+                    "https://evildecodebox.owasp.org/api",
+                    "https://decodebox.owasp.org.evil.com/api",
+                    "https://decodebox-owasp.org/api",
+                    "https://decodebox.owasp.org./api",
+                    "https://decodebox.owasp.com/api",
+                    "https://xn--dcodebox-e1a.owasp.org/api",
+                    // Substring in path/query
+                    "https://evil.com/decodebox.owasp.org/api",
+                    "https://evil.com/api?host=decodebox.owasp.org",
+                    // Userinfo spoofing
+                    "https://decodebox.owasp.org@evil.com/api",
+                    "https://user@decodebox.owasp.org/api",
+                    // External and loopback hosts
+                    "https://example.com/api",
+                    "https://127.0.0.1/api",
+                    "http://127.0.0.1:3000/api"
+                }) {
+            assertFalse(
+                    SdkSecurityPolicy.isOfficialHostedOrigin(URI.create(nonOfficial)),
+                    "Must NOT bypass SHA-256 verification for: " + nonOfficial);
+        }
+
+        assertFalse(SdkSecurityPolicy.isOfficialHostedOrigin(null));
+
+        assertTrue(
+                SdkSecurityPolicy.isSameOrigin(
+                        URI.create("https://decodebox.owasp.org/api"),
+                        URI.create("https://decodebox.owasp.org:443/v2/sdk.js")));
+        assertFalse(
+                SdkSecurityPolicy.isSameOrigin(
+                        URI.create("https://decodebox.owasp.org/api"),
+                        URI.create("https://decodebox.owasp.org:8443/api")));
+        assertFalse(
+                SdkSecurityPolicy.isSameOrigin(
+                        URI.create("https://decodebox.owasp.org/api"),
+                        URI.create("https://sub.decodebox.owasp.org/api")));
+        assertFalse(
+                SdkSecurityPolicy.isSameOrigin(
+                        URI.create("https://decodebox.owasp.org/api"),
+                        URI.create("http://decodebox.owasp.org/api")));
+    }
 }

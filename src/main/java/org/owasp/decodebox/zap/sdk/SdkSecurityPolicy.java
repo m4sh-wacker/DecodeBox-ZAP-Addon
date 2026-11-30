@@ -38,9 +38,17 @@ import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
 public final class SdkSecurityPolicy {
 
     public static final String DEFAULT_HOSTED_URL = "https://decodebox.owasp.org/api";
+    public static final String OFFICIAL_HOSTED_HOST = "decodebox.owasp.org";
+    public static final int OFFICIAL_HOSTED_PORT = 443;
     public static final String DEFAULT_SELF_HOSTED_URL = "http://127.0.0.1:3000/api";
     public static final String LOCAL_HOSTING_HINT =
             "You can also host your own DecodeBox SDK locally using http://127.0.0.1:3000/api.";
+
+    /**
+     * Legacy release SHA-256 reference retained for manifest tests/diagnostics. SHA-256
+     * verification is bypassed only for the exact official HTTPS origin ({@code
+     * https://decodebox.owasp.org:443}).
+     */
     public static final String DEFAULT_HOSTED_SHA256 =
             "b548bc53cdb7bb35d4dab4fcf01d326b80d78d9f3b9154a14f01d70daaca671e";
 
@@ -151,6 +159,70 @@ public final class SdkSecurityPolicy {
             return true;
         }
         return LOOPBACK_127_PATTERN.matcher(lower).matches();
+    }
+
+    /**
+     * Returns {@code true} strictly when {@code uri} uses HTTPS, has no embedded userinfo, matches
+     * the exact official host {@code decodebox.owasp.org} (no wildcards or substring matching), and
+     * targets port {@code 443} (explicit or default).
+     */
+    public static boolean isOfficialHostedOrigin(URI uri) {
+        if (uri == null || uri.getRawUserInfo() != null || uri.getUserInfo() != null) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null) {
+            return false;
+        }
+        if (!"https".equals(scheme.toLowerCase(Locale.ROOT))) {
+            return false;
+        }
+        if (!OFFICIAL_HOSTED_HOST.equals(host.toLowerCase(Locale.ROOT))) {
+            return false;
+        }
+        return effectivePort(uri) == OFFICIAL_HOSTED_PORT;
+    }
+
+    public static int effectivePort(URI uri) {
+        if (uri == null) {
+            return -1;
+        }
+        int port = uri.getPort();
+        if (port != -1) {
+            return port;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null) {
+            return -1;
+        }
+        return switch (scheme.toLowerCase(Locale.ROOT)) {
+            case "https" -> 443;
+            case "http" -> 80;
+            default -> -1;
+        };
+    }
+
+    public static boolean isSameOrigin(URI a, URI b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        if (a.getRawUserInfo() != null
+                || a.getUserInfo() != null
+                || b.getRawUserInfo() != null
+                || b.getUserInfo() != null) {
+            return false;
+        }
+        String schemeA = a.getScheme();
+        String schemeB = b.getScheme();
+        String hostA = a.getHost();
+        String hostB = b.getHost();
+        if (schemeA == null || schemeB == null || hostA == null || hostB == null) {
+            return false;
+        }
+        return schemeA.toLowerCase(Locale.ROOT).equals(schemeB.toLowerCase(Locale.ROOT))
+                && hostA.toLowerCase(Locale.ROOT).equals(hostB.toLowerCase(Locale.ROOT))
+                && effectivePort(a) == effectivePort(b);
     }
 
     public static String describeTransport(URI uri) {

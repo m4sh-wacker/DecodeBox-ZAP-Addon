@@ -67,6 +67,9 @@ final class RemoteSdkFetcher {
         }
     }
 
+    private static final String OFFICIAL_HOST_BYPASS_METHOD =
+            "Official HTTPS Host (TLS-Verified; SHA-256 Bypassed)";
+
     private final HttpClient httpClient;
 
     RemoteSdkFetcher() {
@@ -86,26 +89,31 @@ final class RemoteSdkFetcher {
             throws DecodeBoxSdkException {
 
         URI initialUri = SdkSecurityPolicy.validateRemoteUri(rawUrl, requireHttpsOnly);
+        boolean isOfficialInitial = SdkSecurityPolicy.isOfficialHostedOrigin(initialUri);
         String approvalKey = "url:" + initialUri.toString();
 
         SdkSourceConfig config =
                 request != null && request.config() != null
                         ? request.config()
                         : SdkSourceConfig.defaults();
-        String explicitPin = SdkSecurityPolicy.normalizeSha256(config.pinnedChecksum());
-        String approvedPin = config.approvedChecksums().get(approvalKey);
+        String explicitPin =
+                isOfficialInitial ? "" : SdkSecurityPolicy.normalizeSha256(config.pinnedChecksum());
+        String approvedPin = isOfficialInitial ? null : config.approvedChecksums().get(approvalKey);
+        String effectiveDefaultPin = isOfficialInitial ? null : defaultPinnedSha256;
         String trustedExpectedPin =
                 !explicitPin.isBlank()
                         ? explicitPin
                         : (approvedPin != null && !approvedPin.isBlank()
                                 ? approvedPin
-                                : defaultPinnedSha256);
+                                : effectiveDefaultPin);
 
         SdkCacheStore cacheStore = request != null ? request.cacheStore() : null;
         boolean bypassCache = request != null && request.bypassCache();
 
         Properties cachedMeta =
-                (cacheStore != null && !bypassCache && trustedExpectedPin != null)
+                (cacheStore != null
+                                && !bypassCache
+                                && (isOfficialInitial || trustedExpectedPin != null))
                         ? cacheStore.readValidatorHeaders(initialUri.toString())
                         : new Properties();
 
@@ -114,18 +122,28 @@ final class RemoteSdkFetcher {
                         initialUri, requireHttpsOnly, cachedMeta, bypassCache);
 
         if (httpResult.statusCode == 304) {
+            boolean bypassCacheSha256 =
+                    isOfficialInitial
+                            && SdkSecurityPolicy.isOfficialHostedOrigin(httpResult.finalUri);
+            String expectedCacheSha =
+                    bypassCacheSha256 ? cachedMeta.getProperty("sha256") : trustedExpectedPin;
             SdkCacheStore.CachedEntry entry =
-                    cacheStore == null || trustedExpectedPin == null
+                    (cacheStore == null || expectedCacheSha == null || expectedCacheSha.isBlank())
                             ? null
-                            : cacheStore.readVerified(initialUri.toString(), trustedExpectedPin);
+                            : cacheStore.readVerified(initialUri.toString(), expectedCacheSha);
             if (entry != null) {
                 String jsSource =
                         SdkSecurityPolicy.validateAndDecodeBundleBytes(
                                 entry.bytes(), initialUri.toString());
-                String method =
-                        (!explicitPin.isBlank() || defaultPinnedSha256 != null)
-                                ? "Verified Cache (Pinned SHA-256)"
-                                : "Verified Cache (Approved SHA-256)";
+                String method;
+                if (bypassCacheSha256) {
+                    method = OFFICIAL_HOST_BYPASS_METHOD;
+                } else {
+                    method =
+                            (!explicitPin.isBlank() || effectiveDefaultPin != null)
+                                    ? "Verified Cache (Pinned SHA-256)"
+                                    : "Verified Cache (Approved SHA-256)";
+                }
                 return new SdkBundle(
                         kind, initialUri.toString(), jsSource, entry.sha256(), true, method);
             }
@@ -141,17 +159,24 @@ final class RemoteSdkFetcher {
                         bodyBytes, httpResult.finalUri.toString());
         String actualSha256 = SdkSecurityPolicy.sha256Hex(bodyBytes);
 
+        // Bypass SHA-256 verification strictly for the exact official HTTPS origin
+        // (decodebox.owasp.org:443); cross-origin redirects away from or into the official host
+        // never qualify.
+        boolean bypassSha256 =
+                isOfficialInitial && SdkSecurityPolicy.isOfficialHostedOrigin(httpResult.finalUri);
         String integrityMethod =
-                verifyIntegrityBeforeEval(
-                        kind,
-                        approvalKey,
-                        httpResult.finalUri,
-                        actualSha256,
-                        bodyBytes.length,
-                        explicitPin,
-                        approvedPin,
-                        defaultPinnedSha256,
-                        request);
+                bypassSha256
+                        ? OFFICIAL_HOST_BYPASS_METHOD
+                        : verifyIntegrityBeforeEval(
+                                kind,
+                                approvalKey,
+                                httpResult.finalUri,
+                                actualSha256,
+                                bodyBytes.length,
+                                explicitPin,
+                                approvedPin,
+                                effectiveDefaultPin,
+                                request);
 
         if (cacheStore != null) {
             cacheStore.writeVerified(
@@ -335,7 +360,7 @@ final class RemoteSdkFetcher {
                             .header(
                                     "Accept",
                                     "application/javascript, text/javascript, application/octet-stream")
-                            .header("User-Agent", "OWASP-DecodeBox-ZAP-Addon/0.1.0");
+                            .header("User-Agent", "OWASP-DecodeBox-ZAP-Addon/0.1.1");
 
             if (!bypassCache && hop == 0) {
                 String etag = cachedMeta.getProperty("etag", "");
@@ -383,6 +408,16 @@ final class RemoteSdkFetcher {
                         ex);
             }
 
+            URI responseUri = response.uri() != null ? response.uri() : current;
+            if (SdkSecurityPolicy.isOfficialHostedOrigin(initialUri)
+                    && !SdkSecurityPolicy.isSameOrigin(initialUri, responseUri)) {
+                drainQuietly(response.body());
+                throw new DecodeBoxSdkException(
+                        DecodeBoxSdkException.INVALID_URL,
+                        "Cross-origin redirect from official DecodeBox host is not permitted: "
+                                + responseUri);
+            }
+
             int status = response.statusCode();
             if (isRedirect(status)) {
                 drainQuietly(response.body());
@@ -404,16 +439,33 @@ final class RemoteSdkFetcher {
                                     + current
                                     + " missing Location header.");
                 }
-                URI nextUri = current.resolve(location.trim());
+                URI nextUri;
+                try {
+                    nextUri = current.resolve(location.trim());
+                } catch (IllegalArgumentException ex) {
+                    throw new DecodeBoxSdkException(
+                            DecodeBoxSdkException.INVALID_URL,
+                            "Invalid redirect Location '" + location + "' from " + current,
+                            ex);
+                }
                 boolean mustStayHttps =
                         requireHttpsOnly || "https".equalsIgnoreCase(current.getScheme());
-                current = SdkSecurityPolicy.validateRemoteUri(nextUri.toString(), mustStayHttps);
+                URI validatedNext =
+                        SdkSecurityPolicy.validateRemoteUri(nextUri.toString(), mustStayHttps);
+                if (SdkSecurityPolicy.isOfficialHostedOrigin(initialUri)
+                        && !SdkSecurityPolicy.isSameOrigin(initialUri, validatedNext)) {
+                    throw new DecodeBoxSdkException(
+                            DecodeBoxSdkException.INVALID_URL,
+                            "Cross-origin redirect from official DecodeBox host is not permitted: "
+                                    + validatedNext);
+                }
+                current = validatedNext;
                 continue;
             }
 
             if (status == 304) {
                 drainQuietly(response.body());
-                return new HttpResult(current, 304, new byte[0], "", "");
+                return new HttpResult(responseUri, 304, new byte[0], "", "");
             }
 
             String contentType = response.headers().firstValue("Content-Type").orElse(null);
@@ -441,7 +493,7 @@ final class RemoteSdkFetcher {
             byte[] bytes = readBounded(response.body(), current);
             String etag = response.headers().firstValue("ETag").orElse("");
             String lastModified = response.headers().firstValue("Last-Modified").orElse("");
-            return new HttpResult(current, status, bytes, etag, lastModified);
+            return new HttpResult(responseUri, status, bytes, etag, lastModified);
         }
 
         throw new DecodeBoxSdkException(
