@@ -20,10 +20,13 @@
 package org.owasp.decodebox.zap.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -32,6 +35,9 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
+import java.awt.font.TextAttribute;
+import java.awt.font.TextLayout;
+import java.text.AttributedString;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -80,8 +86,27 @@ public class OperationSelectorPanel extends JPanel {
             String key, String displayName, int count, boolean expanded, boolean personal)
             implements ExplorerEntry {}
 
-    private record OperationEntry(OperationInfo operation, String matchedAlias, boolean starred)
-            implements ExplorerEntry {}
+    private record OperationEntry(
+            OperationInfo operation,
+            String matchedAlias,
+            boolean starred,
+            int matchStart,
+            int matchEnd)
+            implements ExplorerEntry {
+
+        static OperationEntry forQuery(OperationInfo operation, String query, boolean starred) {
+            String name = operation.getName();
+            String alias = OperationCatalogue.matchingAlias(operation, query);
+            if (!query.isEmpty()) {
+                for (int i = 0; i <= name.length() - query.length(); i++) {
+                    if (name.regionMatches(true, i, query, 0, query.length())) {
+                        return new OperationEntry(operation, alias, starred, i, i + query.length());
+                    }
+                }
+            }
+            return new OperationEntry(operation, alias, starred, -1, -1);
+        }
+    }
 
     private final JLabel headerTitleLabel;
     private final JLabel countBadgeLabel;
@@ -628,10 +653,8 @@ public class OperationSelectorPanel extends JPanel {
             if (open) {
                 for (OperationInfo op : recentOps) {
                     listModel.addElement(
-                            new OperationEntry(
-                                    op,
-                                    OperationCatalogue.matchingAlias(op, trimmed),
-                                    favouriteIds.contains(op.getId())));
+                            OperationEntry.forQuery(
+                                    op, trimmed, favouriteIds.contains(op.getId())));
                 }
             }
         }
@@ -655,9 +678,7 @@ public class OperationSelectorPanel extends JPanel {
                             true));
             if (open) {
                 for (OperationInfo op : favOps) {
-                    listModel.addElement(
-                            new OperationEntry(
-                                    op, OperationCatalogue.matchingAlias(op, trimmed), true));
+                    listModel.addElement(OperationEntry.forQuery(op, trimmed, true));
                 }
             }
         }
@@ -670,10 +691,8 @@ public class OperationSelectorPanel extends JPanel {
             if (open) {
                 for (OperationInfo op : ops) {
                     listModel.addElement(
-                            new OperationEntry(
-                                    op,
-                                    OperationCatalogue.matchingAlias(op, trimmed),
-                                    favouriteIds.contains(op.getId())));
+                            OperationEntry.forQuery(
+                                    op, trimmed, favouriteIds.contains(op.getId())));
                 }
             }
         }
@@ -805,7 +824,7 @@ public class OperationSelectorPanel extends JPanel {
 
         private static final long serialVersionUID = 1L;
         private final JLabel chevronOrIcon = new JLabel();
-        private final JLabel titleLabel = new JLabel();
+        private final TitleLabel titleLabel = new TitleLabel();
         private final JLabel trailingLabel = new JLabel();
         private final JLabel addIconLabel = new JLabel();
         private final JLabel starIconLabel = new JLabel();
@@ -834,7 +853,6 @@ public class OperationSelectorPanel extends JPanel {
                 boolean isSelected,
                 boolean cellHasFocus) {
             DecodeBoxTheme t = themeSupplier.get();
-            String query = searchField.getText() == null ? "" : searchField.getText().trim();
 
             if (value instanceof CategoryEntry cat) {
                 setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 10));
@@ -890,7 +908,10 @@ public class OperationSelectorPanel extends JPanel {
                                 op.isFlowControl() ? Font.ITALIC : Font.PLAIN,
                                 12.5f));
                 titleLabel.setForeground(op.isFlowControl() ? t.mutedText() : t.text());
-                titleLabel.setText(formatHighlightedHtml(op.getName(), query, t));
+                titleLabel.setText(op.getName());
+                if (opEntry.matchStart() >= 0) {
+                    titleLabel.highlight(opEntry.matchStart(), opEntry.matchEnd(), t.accentText());
+                }
 
                 trailingLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
                 if (opEntry.matchedAlias() != null) {
@@ -927,32 +948,50 @@ public class OperationSelectorPanel extends JPanel {
         }
     }
 
-    private static String formatHighlightedHtml(String text, String query, DecodeBoxTheme t) {
-        if (query == null || query.isEmpty()) {
-            return text;
-        }
-        int at = text.toLowerCase().indexOf(query.toLowerCase());
-        if (at < 0) {
-            return text;
-        }
-        String accentHex =
-                String.format(
-                        "#%02x%02x%02x",
-                        t.accentText().getRed(),
-                        t.accentText().getGreen(),
-                        t.accentText().getBlue());
-        return "<html>"
-                + escapeHtml(text.substring(0, at))
-                + "<b style='color:"
-                + accentHex
-                + "'>"
-                + escapeHtml(text.substring(at, at + query.length()))
-                + "</b>"
-                + escapeHtml(text.substring(at + query.length()))
-                + "</html>";
-    }
+    private static final class TitleLabel extends JLabel {
+        private static final long serialVersionUID = 1L;
+        private transient TextLayout highlightedLayout;
 
-    private static String escapeHtml(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        TitleLabel() {
+            putClientProperty("html.disable", Boolean.TRUE);
+        }
+
+        @Override
+        public void setText(String text) {
+            highlightedLayout = null;
+            super.setText(text);
+        }
+
+        void highlight(int start, int end, Color accent) {
+            Font font = getFont();
+            AttributedString title = new AttributedString(getText());
+            title.addAttribute(TextAttribute.FONT, font);
+            title.addAttribute(
+                    TextAttribute.FONT, font.deriveFont(font.getStyle() | Font.BOLD), start, end);
+            title.addAttribute(TextAttribute.FOREGROUND, accent, start, end);
+            highlightedLayout =
+                    new TextLayout(
+                            title.getIterator(), getFontMetrics(font).getFontRenderContext());
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            if (highlightedLayout == null) {
+                return super.getPreferredSize();
+            }
+            return new Dimension(
+                    (int) Math.ceil(highlightedLayout.getAdvance()),
+                    getFontMetrics(getFont()).getHeight());
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            if (highlightedLayout == null) {
+                super.paintComponent(g);
+                return;
+            }
+            g.setColor(getForeground());
+            highlightedLayout.draw((Graphics2D) g, 0, getBaseline(getWidth(), getHeight()));
+        }
     }
 }
