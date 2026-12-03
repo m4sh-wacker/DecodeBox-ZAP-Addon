@@ -27,6 +27,7 @@ public final class SdkSourceFactory {
     public static SdkSource create(SdkSourceConfig config) {
         SdkSourceConfig effective = config == null ? SdkSourceConfig.defaults() : config;
         return switch (effective.sourceMode()) {
+            case BUNDLED -> new BundledSdkSource();
             case HOSTED -> new HostedSdkSource(effective.hostedUrl());
             case SELF_HOSTED -> new SelfHostedSdkSource(effective.selfHostedUrl());
         };

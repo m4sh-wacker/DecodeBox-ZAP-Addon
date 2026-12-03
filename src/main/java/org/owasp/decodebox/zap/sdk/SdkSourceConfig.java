@@ -33,7 +33,7 @@ public record SdkSourceConfig(
         Map<String, String> approvedChecksums) {
 
     public SdkSourceConfig {
-        sourceMode = sourceMode == null ? SdkSourceMode.HOSTED : sourceMode;
+        sourceMode = sourceMode == null ? SdkSourceMode.BUNDLED : sourceMode;
         hostedUrl =
                 hostedUrl == null || hostedUrl.isBlank()
                         ? SdkSecurityPolicy.DEFAULT_HOSTED_URL
@@ -51,7 +51,7 @@ public record SdkSourceConfig(
 
     public static SdkSourceConfig defaults() {
         return new SdkSourceConfig(
-                SdkSourceMode.HOSTED,
+                SdkSourceMode.BUNDLED,
                 SdkSecurityPolicy.DEFAULT_HOSTED_URL,
                 SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL,
                 "",
@@ -60,6 +60,7 @@ public record SdkSourceConfig(
 
     public ActiveSdkSourceKind targetSourceKind() {
         return switch (sourceMode) {
+            case BUNDLED -> ActiveSdkSourceKind.BUNDLED;
             case HOSTED -> ActiveSdkSourceKind.HOSTED;
             case SELF_HOSTED -> ActiveSdkSourceKind.SELF_HOSTED;
         };
@@ -67,6 +68,7 @@ public record SdkSourceConfig(
 
     public String targetLocationDisplay() {
         return switch (sourceMode) {
+            case BUNDLED -> BundledSdkSource.LOCATION;
             case HOSTED -> hostedUrl;
             case SELF_HOSTED -> selfHostedUrl;
         };

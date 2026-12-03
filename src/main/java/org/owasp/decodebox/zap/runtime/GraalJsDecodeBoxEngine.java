@@ -51,6 +51,7 @@ import org.owasp.decodebox.zap.model.OperationInfo;
 import org.owasp.decodebox.zap.model.RecipeStepInfo;
 import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
+import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxUiPreferences;
 import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
 import org.owasp.decodebox.zap.sdk.SdkBundle;
@@ -583,6 +584,10 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             }
 
             try {
+                if (bundle.sourceKind() == ActiveSdkSourceKind.BUNDLED) {
+                    // ZAP's GraalJS 0.9 wrapper enables Nashorn compatibility (ES5 by default).
+                    engine.put("polyglot.js.ecmascript-version", "2022");
+                }
                 engine.eval(bundle.jsSource());
             } catch (ScriptException ex) {
                 throw new DecodeBoxSdkException(

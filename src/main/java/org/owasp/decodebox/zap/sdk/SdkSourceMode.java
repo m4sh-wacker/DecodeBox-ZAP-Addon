@@ -21,12 +21,13 @@ package org.owasp.decodebox.zap.sdk;
 
 /** Selectable SDK source mode persisted in configuration. */
 public enum SdkSourceMode {
+    BUNDLED,
     HOSTED,
     SELF_HOSTED;
 
     public static SdkSourceMode fromConfigValue(String raw) {
         if (raw == null || raw.isBlank()) {
-            return HOSTED;
+            return BUNDLED;
         }
         String normalized = raw.trim().toUpperCase(java.util.Locale.ROOT);
         for (SdkSourceMode mode : values()) {

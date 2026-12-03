@@ -91,6 +91,7 @@ import org.owasp.decodebox.zap.sdk.SdkCacheStore;
 import org.owasp.decodebox.zap.sdk.SdkSecurityPolicy;
 import org.owasp.decodebox.zap.sdk.SdkSource;
 import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
+import org.owasp.decodebox.zap.sdk.SdkSourceMode;
 import org.owasp.decodebox.zap.ui.DecodeBoxPanel;
 import org.owasp.decodebox.zap.ui.DetectionPanel;
 import org.owasp.decodebox.zap.ui.OperationControlBarPanel;
@@ -115,10 +116,10 @@ class HostedSdkAndDetectionParityTest {
     }
 
     @Test
-    void shouldNeverPackageBundledDecodeBoxJsResourceInsideClasspath() {
-        assertNull(
-                ExtensionDecodeBox.class.getResource("/decodebox/decodebox.js"),
-                "Bundled decodebox.js must not exist inside resources or compiled classpath");
+    void shouldPackageVersionedClassicDecodeBoxSdk() {
+        assertNotNull(
+                ExtensionDecodeBox.class.getResource(
+                        "/org/owasp/decodebox/zap/sdk/0.3.4/decodebox.js"));
     }
 
     @Test
@@ -391,6 +392,7 @@ class HostedSdkAndDetectionParityTest {
 
         DecodeBoxParam param = new DecodeBoxParam();
         param.load(new ZapXmlConfiguration());
+        param.setSourceMode(SdkSourceMode.HOSTED);
         param.toggleFavourite("from-base64");
         param.recordRecentOperation("to-hex");
         DecodeBoxSdkController controller = new DecodeBoxSdkController(param, toggleEngine);

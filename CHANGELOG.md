@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- Bundled DecodeBox SDK 0.3.4 for offline use in new installations. Existing Hosted and Self-hosted settings are preserved.
 - Native **Send to DecodeBox** context menu integration (`DecodeBoxContextMenu`, `DecodeBoxMessageContainerMenu`, `DecodeBoxSelectionExtractor`, `DecodeBoxTransferService`) across Request/Response/Requester editors, headers, bodies, raw text views, tables, and explicit History/Sites request & response choices, automatically reopening/focusing the DecodeBox Work Panel and triggering live analysis.
 - Native OWASP DecodeBox design system (`DecodeBoxTheme`, `DecodeBoxTypography`, vector `DecodeBoxIcons`) porting exact Light and Dark CSS tokens, line-numbered monospace editors, and the accent status bar, with Follow ZAP / Dark / Light switching isolated from ZAP's global L&F.
 - Automatic live inspection & multilayer detection (`DecodeBox.inspect()`, `DecodeBox.identify()`, 220 ms debounce, bounded single-slot latest-wins coalescing, Look deeper, confidence bars, evidence chips, findings, and defanged indicators) paired with contextual next-step **Suggestions** (`DecodeBox.hints()`).

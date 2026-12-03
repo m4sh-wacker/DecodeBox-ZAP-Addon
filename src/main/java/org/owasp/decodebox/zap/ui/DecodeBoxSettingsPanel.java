@@ -109,6 +109,7 @@ public class DecodeBoxSettingsPanel extends JPanel {
     private final JTextArea generalIntroArea;
 
     // SDK Source section
+    private final JRadioButton bundledRadio;
     private final JRadioButton hostedRadio;
     private final JRadioButton selfHostedRadio;
     private final ZapTextField hostedUrlField;
@@ -185,12 +186,15 @@ public class DecodeBoxSettingsPanel extends JPanel {
         markMuted(generalIntroArea);
 
         // 2. SDK Source controls
+        bundledRadio = new JRadioButton(DecodeBoxMessages.get("decodebox.settings.mode.bundled"));
+        bundledRadio.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
         hostedRadio = new JRadioButton(DecodeBoxMessages.get("decodebox.settings.mode.hosted"));
         hostedRadio.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
         selfHostedRadio =
                 new JRadioButton(DecodeBoxMessages.get("decodebox.settings.mode.selfHosted"));
         selfHostedRadio.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
         ButtonGroup modeGroup = new ButtonGroup();
+        modeGroup.add(bundledRadio);
         modeGroup.add(hostedRadio);
         modeGroup.add(selfHostedRadio);
 
@@ -359,6 +363,7 @@ public class DecodeBoxSettingsPanel extends JPanel {
         draftApprovals.putAll(effective.approvedChecksums());
 
         switch (effective.sourceMode()) {
+            case BUNDLED -> bundledRadio.setSelected(true);
             case HOSTED -> hostedRadio.setSelected(true);
             case SELF_HOSTED -> selfHostedRadio.setSelected(true);
         }
@@ -392,8 +397,12 @@ public class DecodeBoxSettingsPanel extends JPanel {
     }
 
     public SdkSourceConfig buildDraftConfig() {
-        SdkSourceMode mode =
-                selfHostedRadio.isSelected() ? SdkSourceMode.SELF_HOSTED : SdkSourceMode.HOSTED;
+        SdkSourceMode mode = SdkSourceMode.BUNDLED;
+        if (hostedRadio.isSelected()) {
+            mode = SdkSourceMode.HOSTED;
+        } else if (selfHostedRadio.isSelected()) {
+            mode = SdkSourceMode.SELF_HOSTED;
+        }
         return new SdkSourceConfig(
                 mode,
                 hostedUrlField.getText(),
@@ -420,6 +429,9 @@ public class DecodeBoxSettingsPanel extends JPanel {
     /** Validates static form syntax cleanly before saving or persisting ZAP Options. */
     public void validateDraftSyntaxOrThrow() throws DecodeBoxSdkException {
         SdkSourceConfig draft = buildDraftConfig();
+        if (draft.sourceMode() == SdkSourceMode.BUNDLED) {
+            return;
+        }
         if (!draft.pinnedChecksum().isBlank()) {
             SdkSecurityPolicy.normalizeSha256(draft.pinnedChecksum());
         }
@@ -925,6 +937,9 @@ public class DecodeBoxSettingsPanel extends JPanel {
     }
 
     private static String describeLiveStatus(SdkMetadata m) {
+        if (m.getSourceKind() == ActiveSdkSourceKind.BUNDLED) {
+            return DecodeBoxMessages.get("decodebox.settings.info.bundled");
+        }
         if (m.isLoadedFromCache()) {
             return "HTTP 304 Not Modified — Served Verified Cache (" + m.getIntegrityMethod() + ")";
         }
@@ -971,6 +986,7 @@ public class DecodeBoxSettingsPanel extends JPanel {
         // 1. Source Modes Card
         JPanel sourceCard = createSectionCard();
         int row = 0;
+        addFullRow(sourceCard, row++, bundledRadio);
         addFullRow(sourceCard, row++, hostedRadio);
         addIndentedLabeledField(
                 sourceCard,
@@ -1161,6 +1177,7 @@ public class DecodeBoxSettingsPanel extends JPanel {
     }
 
     private void installListeners() {
+        bundledRadio.addActionListener(e -> updateEnabledStates());
         hostedRadio.addActionListener(e -> updateEnabledStates());
         selfHostedRadio.addActionListener(e -> updateEnabledStates());
         testButton.addActionListener(e -> runTestConnection());
@@ -1232,8 +1249,9 @@ public class DecodeBoxSettingsPanel extends JPanel {
 
         hostedUrlField.setEnabled(isHosted && !asyncBusy);
         selfHostedUrlField.setEnabled(isSelf && !asyncBusy);
-        pinnedChecksumField.setEnabled(!asyncBusy);
+        pinnedChecksumField.setEnabled((isHosted || isSelf) && !asyncBusy);
 
+        bundledRadio.setEnabled(!asyncBusy);
         hostedRadio.setEnabled(!asyncBusy);
         selfHostedRadio.setEnabled(!asyncBusy);
         testButton.setEnabled(!asyncBusy);
