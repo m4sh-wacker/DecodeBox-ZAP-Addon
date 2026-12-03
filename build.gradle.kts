@@ -57,8 +57,14 @@ spotless {
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // Match the JavaScript engine shipped by the minimum supported GraalJS add-on (0.9.0).
+    testRuntimeOnly("org.graalvm.js:js:22.3.3")
+    testRuntimeOnly("org.graalvm.js:js-scriptengine:22.3.3")
 }
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    val addOn = tasks.named<Zip>("jarZapAddOn").flatMap { it.archiveFile }
+    inputs.file(addOn)
+    systemProperty("decodebox.test.addOn", addOn.get().asFile.absolutePath)
 }

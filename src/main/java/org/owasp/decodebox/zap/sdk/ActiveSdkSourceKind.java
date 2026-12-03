@@ -22,6 +22,7 @@ package org.owasp.decodebox.zap.sdk;
 /** Identifies the concrete SDK source backing an active or candidate runtime. */
 public enum ActiveSdkSourceKind {
     NONE("None"),
+    BUNDLED("Bundled"),
     HOSTED("Hosted"),
     SELF_HOSTED("Self-hosted");
 

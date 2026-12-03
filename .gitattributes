@@ -1,0 +1,2 @@
+# Keep upstream SDK bytes, including trailing spaces inside JavaScript template literals.
+/src/main/resources/org/owasp/decodebox/zap/sdk/*/decodebox.js -text whitespace=-blank-at-eol

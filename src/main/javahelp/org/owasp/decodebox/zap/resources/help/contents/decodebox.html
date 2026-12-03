@@ -17,7 +17,7 @@ ZAP's GraalJS scripting engine to encode, decode, inspect, hash-identify, and au
 <li><strong>Auto Bake &amp; Saved Recipes:</strong> Auto Bake re-runs the active operation or recipe automatically, with an explicit <code>STALE</code> badge when disabled and manual <strong>Run</strong> (<code>Ctrl+Enter</code>). Recipes can be saved persistently in ZAP configuration or imported/exported using DecodeBox v1 JSON files (<code>decodebox-recipes.json</code>).</li>
 <li><strong>Native Send to DecodeBox Context Menu:</strong> Right-click selected text in Request, Response, Requester, headers, bodies, raw text views, or tables—or pick Request, Request Body, Response, or Response Body in History/Sites—to reopen/focus DecodeBox and inspect automatically inside GraalJS.</li>
 <li><strong>Line-Numbered Monospace Editors:</strong> Configurable font size, word wrap, byte/line counters, UTF-8/Raw bytes/Hex/Base64 inputs, lossless binary hexdump/Hex/Base64/JSON output views, and safe "To Input".</li>
-<li><strong>Configurable SDK Sources:</strong> Official Hosted SDK (<code>https://decodebox.owasp.org/api</code>) and Self-hosted SDK (default <code>http://127.0.0.1:3000/api</code>) verified over strict TLS + SHA-256 before execution inside ZAP's local GraalJS runtime, configured via the top-right Settings gear icon or <strong>Tools &gt; Options &gt; DecodeBox</strong>.</li>
+<li><strong>Configurable SDK Sources:</strong> New installations load the bundled SDK offline and verify its SHA-256 before execution. Select the official Hosted SDK (<code>https://decodebox.owasp.org/api</code>) or a Self-hosted endpoint in the Settings dialog or <strong>Tools &gt; Options &gt; DecodeBox</strong>.</li>
 </ul>
 </body>
 </html>

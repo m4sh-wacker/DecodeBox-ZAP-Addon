@@ -77,12 +77,12 @@ public class DecodeBoxParam extends VersionedAbstractParam {
     private static final int MAX_RECENT_OPS = 8;
     public static final int MAX_SAVED_RECIPES = 100;
 
-    private static final int CURRENT_CONFIG_VERSION = 3;
+    private static final int CURRENT_CONFIG_VERSION = 4;
 
     /** Legacy personal hosted endpoint migrated silently when upgrading v1/unversioned configs. */
     private static final String LEGACY_DEFAULT_HOSTED_URL = "https://decodebox.m4sh.ir/api";
 
-    private SdkSourceMode sourceMode = SdkSourceMode.HOSTED;
+    private SdkSourceMode sourceMode = SdkSourceMode.BUNDLED;
     private String hostedUrl = SdkSecurityPolicy.DEFAULT_HOSTED_URL;
     private String selfHostedUrl = SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL;
     private String pinnedChecksum = "";
@@ -116,7 +116,14 @@ public class DecodeBoxParam extends VersionedAbstractParam {
 
     @Override
     protected void updateConfigsImpl(int fileVersion) {
-        if (fileVersion != NO_CONFIG_VERSION && fileVersion >= CURRENT_CONFIG_VERSION) {
+        // Before v4, a missing source mode meant Hosted. Keep that selection for
+        // existing profiles, including unversioned ones with DecodeBox settings.
+        if (getString(SOURCE_MODE_KEY, "").isBlank()
+                && (fileVersion != NO_CONFIG_VERSION
+                        || getConfig().getKeys(PARAM_BASE_KEY).hasNext())) {
+            writeProperty(SOURCE_MODE_KEY, SdkSourceMode.HOSTED.name());
+        }
+        if (fileVersion >= 3) {
             return;
         }
         String storedHostedUrl = getString(HOSTED_URL_KEY, null);
@@ -140,7 +147,7 @@ public class DecodeBoxParam extends VersionedAbstractParam {
     protected void parseImpl() {
         sourceMode =
                 SdkSourceMode.fromConfigValue(
-                        getString(SOURCE_MODE_KEY, SdkSourceMode.HOSTED.name()));
+                        getString(SOURCE_MODE_KEY, SdkSourceMode.BUNDLED.name()));
         hostedUrl = getString(HOSTED_URL_KEY, SdkSecurityPolicy.DEFAULT_HOSTED_URL);
         selfHostedUrl = getString(SELF_HOSTED_URL_KEY, SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL);
         pinnedChecksum = getString(PINNED_CHECKSUM_KEY, "");
@@ -244,7 +251,7 @@ public class DecodeBoxParam extends VersionedAbstractParam {
     }
 
     public synchronized void setSourceMode(SdkSourceMode sourceMode) {
-        this.sourceMode = sourceMode == null ? SdkSourceMode.HOSTED : sourceMode;
+        this.sourceMode = sourceMode == null ? SdkSourceMode.BUNDLED : sourceMode;
         writeProperty(SOURCE_MODE_KEY, this.sourceMode.name());
     }
 

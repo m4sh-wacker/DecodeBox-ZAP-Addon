@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,7 +36,7 @@ class DecodeBoxParamPersistenceTest {
     private static final String LEGACY_TEST_HOSTED_URL = "https://decodebox.m4sh.ir/api";
 
     @Test
-    void shouldDefaultToHostedAndPersistAllFieldsAcrossZapRestarts(@TempDir Path tempDir)
+    void shouldDefaultToBundledAndPersistAllFieldsAcrossZapRestarts(@TempDir Path tempDir)
             throws Exception {
         assertEquals("https://decodebox.owasp.org/api", SdkSecurityPolicy.DEFAULT_HOSTED_URL);
         assertEquals("https://decodebox.owasp.org/api", SdkSourceConfig.defaults().hostedUrl());
@@ -46,9 +47,9 @@ class DecodeBoxParamPersistenceTest {
         DecodeBoxParam firstParam = new DecodeBoxParam();
         firstParam.load(initialXml);
 
-        // Fresh install default must be official OWASP Hosted SDK.
+        // Fresh installs load the packaged SDK.
         SdkSourceConfig initial = firstParam.toSnapshot();
-        assertEquals(SdkSourceMode.HOSTED, initial.sourceMode());
+        assertEquals(SdkSourceMode.BUNDLED, initial.sourceMode());
         assertEquals("https://decodebox.owasp.org/api", initial.hostedUrl());
         assertEquals(SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL, initial.selfHostedUrl());
 
@@ -78,7 +79,7 @@ class DecodeBoxParamPersistenceTest {
 
         secondParam.resetToDefaults();
         SdkSourceConfig afterReset = secondParam.toSnapshot();
-        assertEquals(SdkSourceMode.HOSTED, afterReset.sourceMode());
+        assertEquals(SdkSourceMode.BUNDLED, afterReset.sourceMode());
         assertEquals("https://decodebox.owasp.org/api", afterReset.hostedUrl());
         assertEquals("", afterReset.pinnedChecksum());
         assertTrue(afterReset.approvedChecksums().isEmpty());
@@ -111,7 +112,7 @@ class DecodeBoxParamPersistenceTest {
         migratedParam.load(migratedXml);
 
         assertEquals("https://decodebox.owasp.org/api", migratedParam.getHostedUrl());
-        assertEquals(3, migratedXml.getInt("decodebox[@version]", -1));
+        assertEquals(4, migratedXml.getInt("decodebox[@version]", -1));
 
         // Existing settings & user preferences must remain completely intact.
         assertEquals(SdkSourceMode.SELF_HOSTED, migratedParam.getSourceMode());
@@ -147,7 +148,7 @@ class DecodeBoxParamPersistenceTest {
         migratedEmbeddedParam.load(migratedEmbeddedXml);
         assertEquals(SdkSourceMode.HOSTED, migratedEmbeddedParam.getSourceMode());
         assertEquals("https://decodebox.owasp.org/api", migratedEmbeddedParam.getHostedUrl());
-        assertEquals(3, migratedEmbeddedXml.getInt("decodebox[@version]", -1));
+        assertEquals(4, migratedEmbeddedXml.getInt("decodebox[@version]", -1));
 
         // Unversioned XML without @version attribute must also migrate exact legacy default.
         Path unversionedConfig = tempDir.resolve("legacy-unversioned.xml");
@@ -161,7 +162,49 @@ class DecodeBoxParamPersistenceTest {
         unversionedParam.load(loadedUnversioned);
         assertEquals(SdkSourceMode.HOSTED, unversionedParam.getSourceMode());
         assertEquals("https://decodebox.owasp.org/api", unversionedParam.getHostedUrl());
-        assertEquals(3, loadedUnversioned.getInt("decodebox[@version]", -1));
+        assertEquals(4, loadedUnversioned.getInt("decodebox[@version]", -1));
+    }
+
+    @Test
+    void shouldPreserveRemoteSelectionsAndTrustAcrossV3Upgrade() {
+        for (SdkSourceMode mode : List.of(SdkSourceMode.HOSTED, SdkSourceMode.SELF_HOSTED)) {
+            ZapXmlConfiguration xml = new ZapXmlConfiguration();
+            DecodeBoxParam before = new DecodeBoxParam();
+            before.load(xml);
+            SdkSourceConfig existing =
+                    new SdkSourceConfig(
+                            mode,
+                            "https://hosted.example/sdk",
+                            "https://private.example/sdk",
+                            "a".repeat(64),
+                            Map.of("url:https://private.example/sdk", "b".repeat(64)));
+            before.applyFrom(existing);
+            xml.setProperty("decodebox[@version]", 3);
+            DecodeBoxParam after = new DecodeBoxParam();
+            after.load(xml);
+            assertEquals(existing, after.toSnapshot());
+            assertEquals(4, xml.getInt("decodebox[@version]"));
+        }
+    }
+
+    @Test
+    void shouldPreserveImplicitHostedForAnExistingProfileOnly() {
+        ZapXmlConfiguration existing = new ZapXmlConfiguration();
+        existing.setProperty("decodebox[@version]", 3);
+        DecodeBoxParam param = new DecodeBoxParam();
+        param.load(existing);
+        assertEquals(SdkSourceMode.HOSTED, param.getSourceMode());
+
+        ZapXmlConfiguration unversioned = new ZapXmlConfiguration();
+        unversioned.setProperty("decodebox.sdk.hostedUrl", "https://old.example/sdk");
+        param.load(unversioned);
+        assertEquals(SdkSourceMode.HOSTED, param.getSourceMode());
+        assertEquals("https://old.example/sdk", param.getHostedUrl());
+
+        ZapXmlConfiguration fresh = new ZapXmlConfiguration();
+        param.load(fresh);
+        param.load(fresh);
+        assertEquals(SdkSourceMode.BUNDLED, param.getSourceMode());
     }
 
     @Test
@@ -181,7 +224,7 @@ class DecodeBoxParamPersistenceTest {
 
         assertEquals("https://custom.decodebox.corp/custom/api", param.getHostedUrl());
         assertFalse(param.isAutoBakeEnabled());
-        assertEquals(3, loadedXml.getInt("decodebox[@version]", -1));
+        assertEquals(4, loadedXml.getInt("decodebox[@version]", -1));
 
         loadedXml.save(configFile.toFile());
         DecodeBoxParam restarted = new DecodeBoxParam();

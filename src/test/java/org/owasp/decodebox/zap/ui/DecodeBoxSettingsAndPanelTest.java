@@ -125,6 +125,7 @@ class DecodeBoxSettingsAndPanelTest {
                         hostedCat);
 
         DecodeBoxParam param = new DecodeBoxParam();
+        param.setSourceMode(SdkSourceMode.HOSTED);
         final boolean[] failReload = {false};
         final SdkInitResult[] activeRef = {null};
         DecodeBoxEngine stubEngine =
@@ -305,7 +306,7 @@ class DecodeBoxSettingsAndPanelTest {
                     assertTrue(panel.getSdkStatusLabel().getText().contains("Preserved"));
                 });
 
-        // Shared DecodeBoxOptionsPanel -> verify OWASP Hosted default, validation, reset & save
+        // Shared DecodeBoxOptionsPanel -> verify Bundled default, validation, reset & save
         OptionsParam optionsParam = new OptionsParam();
         optionsParam.addParamSet(param);
         DecodeBoxOptionsPanel[] optionsRef = new DecodeBoxOptionsPanel[1];
@@ -339,15 +340,17 @@ class DecodeBoxSettingsAndPanelTest {
                     assertFalse(
                             panelRef[0].getOperationSelector().isCategoryExpanded("Data format"));
 
-                    // Reset to Defaults restores Hosted radio + https://decodebox.owasp.org/api
+                    // Reset to Defaults restores Bundled radio + https://decodebox.owasp.org/api
                     settings.getHostedUrlField().setText("https://custom.decodebox.corp/api");
                     settings.getSelfHostedRadio().setSelected(true);
                     settings.getResetButton().doClick();
-                    assertTrue(settings.getHostedRadio().isSelected());
+                    assertEquals(SdkSourceMode.BUNDLED, settings.buildDraftConfig().sourceMode());
+                    assertFalse(settings.getHostedUrlField().isEnabled());
                     assertEquals(
                             "https://decodebox.owasp.org/api",
                             settings.getHostedUrlField().getText());
 
+                    settings.getHostedRadio().doClick();
                     // Validate / Test Connection against Hosted OWASP URL
                     settings.getTestButton().doClick();
                 });
@@ -481,11 +484,10 @@ class DecodeBoxSettingsAndPanelTest {
                         assertTrue(
                                 settings.getSelfHostedRadio().isDisplayable()
                                         || !settings.getSelfHostedRadio().isSelected());
-                        // Confirm NO Embedded/Bundled/LocalFile radio buttons remain anywhere
+                        // Arbitrary local-file loading is unavailable.
                         for (JRadioButton rb : findComponentsOfType(settings, JRadioButton.class)) {
                             String txt = rb.getText().toLowerCase();
                             assertFalse(txt.contains("embedded"), "Unexpected radio: " + txt);
-                            assertFalse(txt.contains("bundled"), "Unexpected radio: " + txt);
                             assertFalse(
                                     txt.contains("local decodebox"), "Unexpected radio: " + txt);
                         }

@@ -139,14 +139,12 @@ class GraalJsDecodeBoxEngineLifecycleTest {
                                 "operations",
                                 List.of()));
 
-        SdkSource stubSource = offlineStubSource();
         for (int i = 0; i < unhealthyPayloads.size(); i++) {
             Map<String, Object> badData = unhealthyPayloads.get(i);
             FakeInvocableEngine fakeEngine = new FakeInvocableEngine();
             fakeEngine.customInitPayload = Map.of("ok", true, "data", badData);
             GraalJsDecodeBoxEngine engine =
-                    new GraalJsDecodeBoxEngine(
-                            () -> fakeEngine, SdkSourceConfig::defaults, null, cfg -> stubSource);
+                    new GraalJsDecodeBoxEngine(() -> fakeEngine, SdkSourceConfig::defaults, null);
             try {
                 CompletionException ex =
                         assertThrows(CompletionException.class, () -> engine.initialize().join());
