@@ -26,6 +26,10 @@ Paste `dXNlcj00Mg==` into **Input** in the **DecodeBox** tab and select **From B
 
 To inspect a value directly from an HTTP request or response, select it in the ZAP editor, right-click, and choose **Send to DecodeBox**.
 
+## Project Leader
+
+[Mohammad Hossein Sadeghian](https://github.com/m4sh-wacker)
+
 ## License
 
 [Apache License 2.0](LICENSE)
