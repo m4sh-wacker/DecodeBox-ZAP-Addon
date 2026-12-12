@@ -11,8 +11,10 @@ DecodeBox adds a workbench to ZAP for inspecting and transforming data from HTTP
 ## Installation
 
 1. In ZAP 2.16.0 or later, open **Manage Add-ons** and install **GraalVM JavaScript** (`graaljs`) 0.9.0 or later.
-2. Download the latest `.zap` package from [Releases](https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases).
-3. Choose **File → Load Add-on File…** in ZAP and select the downloaded file.
+2. Download a `.zap` package from [Releases](https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases) or build it locally with the Gradle wrapper. Offline SDK support starts with add-on version 0.1.3.
+3. Choose **File → Load Add-on File…** in ZAP and select the package.
+
+To build the 0.1.3 alpha package with Java 17, run `./gradlew clean build` (`.\gradlew.bat clean build` on Windows). The output is `build/zapAddOn/bin/decodebox-alpha-0.1.3.zap`.
 
 ## SDK integration
 
