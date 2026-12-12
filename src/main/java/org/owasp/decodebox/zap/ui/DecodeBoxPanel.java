@@ -38,7 +38,6 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeListener;
 import java.io.File;
-import java.net.URI;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -93,7 +92,6 @@ import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
 import org.owasp.decodebox.zap.runtime.GraalJsDecodeBoxEngine;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.owasp.decodebox.zap.sdk.DecodeBoxUiPreferences;
@@ -154,7 +152,7 @@ public class DecodeBoxPanel extends AbstractPanel {
     private final JPanel sdkStatusPillPanel;
     private final JLabel sdkStatusDotLabel;
     private final JLabel sdkSourceBadgeLabel;
-    private final JLabel sdkHostVersionLabel;
+    private final JLabel sdkVersionLabel;
     private final JButton retryInitButton;
     private final JButton shortcutsButton;
     private final JButton themeToggleButton;
@@ -241,7 +239,6 @@ public class DecodeBoxPanel extends AbstractPanel {
 
     private transient DecodeBoxTheme activeTheme;
     private transient DecodeBoxUiPreferences activePreferences;
-    private transient SdkMetadata sdkMetadata;
     private transient OperationCatalogue lastLoadedCatalogue;
     private transient DecodedPayload currentOutputPayload;
     private transient String currentErrorMessage;
@@ -264,8 +261,8 @@ public class DecodeBoxPanel extends AbstractPanel {
     private boolean suppressPrefEvents;
     private boolean suppressSplitTracking;
     private volatile boolean pendingExternalImport;
-    private String fullHeaderHostText = "";
-    private String compactHeaderHostText = "";
+    private String fullHeaderVersionText = "";
+    private String compactHeaderVersionText = "";
     private String fullStatusSdkText = "";
     private String compactStatusSdkText = "";
 
@@ -304,7 +301,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         this.configSaveTimer.setRepeats(false);
 
         // 1. Compact Application Header (Official OWASP DecodeBox logo + ZAP Add-on + panel toggles
-        //    on left; Live SDK connection/host/version/ops + Retry + Shortcuts + Theme + single
+        //    on left; SDK status/version/ops + Retry + Shortcuts + Theme + single
         //    Settings on right)
         brandMarkLabel = new JLabel(DecodeBoxIcons.owaspMark(16, () -> activeTheme.accent()));
         brandOrgLabel = new JLabel(DecodeBoxMessages.get("decodebox.header.org"));
@@ -345,8 +342,8 @@ public class DecodeBoxPanel extends AbstractPanel {
         sdkStatusDotLabel = new JLabel(DecodeBoxIcons.statusDot(8, () -> activeTheme.warning()));
         sdkSourceBadgeLabel = new JLabel(DecodeBoxMessages.get("decodebox.header.sdk.source.none"));
         sdkSourceBadgeLabel.setFont(DecodeBoxTypography.monoFont(Font.BOLD, 10.5f));
-        sdkHostVersionLabel = new JLabel("");
-        sdkHostVersionLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
+        sdkVersionLabel = new JLabel("");
+        sdkVersionLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
 
         sdkStatusPillPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
         sdkStatusPillPanel.setOpaque(true);
@@ -354,7 +351,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                 java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         sdkStatusPillPanel.add(sdkStatusDotLabel);
         sdkStatusPillPanel.add(sdkSourceBadgeLabel);
-        sdkStatusPillPanel.add(sdkHostVersionLabel);
+        sdkStatusPillPanel.add(sdkVersionLabel);
         sdkStatusPillPanel.addMouseListener(
                 new java.awt.event.MouseAdapter() {
                     @Override
@@ -366,7 +363,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         retryInitButton = new JButton(DecodeBoxMessages.get("decodebox.header.retry"));
         retryInitButton.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
         retryInitButton.setVisible(false);
-        retryInitButton.addActionListener(e -> retryOrReloadActiveSource());
+        retryInitButton.addActionListener(e -> startSdkInitialization());
 
         shortcutsButton = new JButton(DecodeBoxIcons.helpCircle(14, () -> activeTheme.mutedText()));
         shortcutsButton.setToolTipText(DecodeBoxMessages.get("decodebox.rail.help"));
@@ -803,7 +800,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         }
     }
 
-    /** Begins asynchronous SDK initialization using the configured SDK source. */
+    /** Begins asynchronous SDK initialization from the bundled resource. */
     public void startSdkInitialization() {
         if (disposed) {
             return;
@@ -819,7 +816,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         DecodeBoxSettingsDialog dialog =
                 new DecodeBoxSettingsDialog(SwingUtilities.getWindowAncestor(this), controller);
         if (focusSdkTab) {
-            dialog.getSettingsPanel().selectSdkSourceTab();
+            dialog.getSettingsPanel().selectSdkTab();
         }
         dialog.setVisible(true);
     }
@@ -1078,8 +1075,8 @@ public class DecodeBoxPanel extends AbstractPanel {
         return sdkSourceBadgeLabel;
     }
 
-    public JLabel getSdkHostVersionLabel() {
-        return sdkHostVersionLabel;
+    public JLabel getSdkVersionLabel() {
+        return sdkVersionLabel;
     }
 
     public JButton getSettingsButton() {
@@ -1237,12 +1234,6 @@ public class DecodeBoxPanel extends AbstractPanel {
         CompletableFuture.runAsync(p::saveImmediately);
     }
 
-    private void retryOrReloadActiveSource() {
-        if (!disposed) {
-            controller.reloadCurrentConfig(new SwingSdkApprovalHandler(this));
-        }
-    }
-
     private void applyPreferences(DecodeBoxUiPreferences prefs) {
         if (prefs == null) {
             return;
@@ -1287,36 +1278,16 @@ public class DecodeBoxPanel extends AbstractPanel {
             return;
         }
         if (snap.status() == DecodeBoxSdkController.Status.LOADING) {
-            String host =
-                    extractHostLabel(
-                            snap.configuredConfig() != null
-                                    ? snap.configuredConfig().targetLocationDisplay()
-                                    : "");
-            String checkingHost =
-                    host.isBlank()
-                            ? DecodeBoxMessages.get("decodebox.header.sdk.checking")
-                            : "Checking " + host + "...";
-            if (!snap.hasActiveSdk()) {
-                cancelPendingBakeState();
-                sdkReady = false;
-                sdkMetadata = null;
-                recipePanel.setSdkReady(false);
-                operationControlBar.setSdkReady(false);
-                sdkSourceBadgeLabel.setText(
-                        DecodeBoxMessages.get("decodebox.header.sdk.source.checking"));
-                setSdkHeaderAndStatusText(
-                        checkingHost,
-                        DecodeBoxMessages.get("decodebox.header.sdk.checking"),
-                        checkingHost,
-                        DecodeBoxMessages.get("decodebox.header.sdk.checking"));
-                retryInitButton.setVisible(false);
-            } else {
-                setSdkHeaderAndStatusText(
-                        checkingHost,
-                        DecodeBoxMessages.get("decodebox.header.sdk.checking"),
-                        checkingHost,
-                        DecodeBoxMessages.get("decodebox.header.sdk.checking"));
-            }
+            cancelPendingBakeState();
+            sdkReady = false;
+            recipePanel.setSdkReady(false);
+            operationControlBar.setSdkReady(false);
+            String loading = DecodeBoxMessages.get("decodebox.status.initializing");
+            sdkSourceBadgeLabel.setText(DecodeBoxMessages.get("decodebox.header.sdk.bundled"));
+            setSdkHeaderAndStatusText(loading, loading, loading, loading);
+            sdkStatusPillPanel.setToolTipText(loading);
+            statusSdkLabel.setToolTipText(loading);
+            retryInitButton.setVisible(false);
             applyBadgeColors(snap);
             updateStatusBarText();
             updateActionStates();
@@ -1326,56 +1297,16 @@ public class DecodeBoxPanel extends AbstractPanel {
         if (snap.status() == DecodeBoxSdkController.Status.ERROR) {
             String errMsg = snap.errorMessage() != null ? snap.errorMessage() : "Unknown SDK error";
             String categoryLabel = DecodeBoxSdkException.describeCategory(snap.errorCode());
-            if (snap.hasActiveSdk()) {
-                sdkMetadata = snap.activeMetadata();
-                sdkReady = true;
-                recipePanel.setSdkReady(true);
-                operationControlBar.setSdkReady(true);
-                String host = extractHostLabel(sdkMetadata.getSourceLocation());
-                sdkSourceBadgeLabel.setText(sdkMetadata.getSourceKind().getBadgeText());
-                setSdkHeaderAndStatusText(
-                        host
-                                + " · v"
-                                + sdkMetadata.getEngineVersion()
-                                + " · "
-                                + sdkMetadata.getOperationCount()
-                                + " ops",
-                        "v"
-                                + sdkMetadata.getEngineVersion()
-                                + " · "
-                                + sdkMetadata.getOperationCount()
-                                + " ops",
-                        sdkMetadata.getSourceKind().getShortLabel()
-                                + " · "
-                                + host
-                                + " · v"
-                                + sdkMetadata.getEngineVersion()
-                                + " · "
-                                + sdkMetadata.getOperationCount()
-                                + " ops · Preserved ("
-                                + categoryLabel
-                                + ")",
-                        sdkMetadata.getSourceKind().getShortLabel()
-                                + " · v"
-                                + sdkMetadata.getEngineVersion()
-                                + " · Preserved");
-                sdkStatusPillPanel.setToolTipText(buildMetadataTooltip(sdkMetadata, errMsg));
-                statusSdkLabel.setToolTipText(buildMetadataTooltip(sdkMetadata, errMsg));
-                retryInitButton.setVisible(true);
-            } else {
-                cancelPendingBakeState();
-                sdkReady = false;
-                sdkMetadata = null;
-                recipePanel.setSdkReady(false);
-                operationControlBar.setSdkReady(false);
-                sdkSourceBadgeLabel.setText(ActiveSdkSourceKind.NONE.getBadgeText());
-                setSdkHeaderAndStatusText(
-                        categoryLabel, categoryLabel, categoryLabel, categoryLabel);
-                sdkStatusPillPanel.setToolTipText(categoryLabel + ": " + errMsg);
-                statusSdkLabel.setToolTipText(categoryLabel + ": " + errMsg);
-                retryInitButton.setVisible(true);
-                showOutputError(new DecodeBoxSdkException(snap.errorCode(), errMsg));
-            }
+            cancelPendingBakeState();
+            sdkReady = false;
+            recipePanel.setSdkReady(false);
+            operationControlBar.setSdkReady(false);
+            sdkSourceBadgeLabel.setText(DecodeBoxMessages.get("decodebox.header.sdk.error"));
+            setSdkHeaderAndStatusText(categoryLabel, categoryLabel, categoryLabel, categoryLabel);
+            sdkStatusPillPanel.setToolTipText(categoryLabel + ": " + errMsg);
+            statusSdkLabel.setToolTipText(categoryLabel + ": " + errMsg);
+            retryInitButton.setVisible(true);
+            showOutputError(new DecodeBoxSdkException(snap.errorCode(), errMsg));
             applyBadgeColors(snap);
             updateStatusBarText();
             updateActionStates();
@@ -1384,34 +1315,22 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         if (snap.hasActiveSdk()) {
             SdkMetadata meta = snap.activeMetadata();
-            sdkMetadata = meta;
             sdkReady = true;
             recipePanel.setSdkReady(true);
             operationControlBar.setSdkReady(true);
             retryInitButton.setVisible(false);
-            String host = extractHostLabel(meta.getSourceLocation());
-            sdkSourceBadgeLabel.setText(meta.getSourceKind().getBadgeText());
+
+            String badge = DecodeBoxMessages.get("decodebox.header.sdk.bundled");
+            String version = "v" + meta.getEngineVersion();
+            String summary = version + " · " + meta.getOperationCount() + " ops";
+            sdkSourceBadgeLabel.setText(badge);
             setSdkHeaderAndStatusText(
-                    host
-                            + " · v"
-                            + meta.getEngineVersion()
-                            + " · "
-                            + meta.getOperationCount()
-                            + " ops",
-                    "v" + meta.getEngineVersion() + " · " + meta.getOperationCount() + " ops",
-                    meta.getSourceKind().getShortLabel()
-                            + " · "
-                            + host
-                            + " · v"
-                            + meta.getEngineVersion()
-                            + " · API v"
-                            + meta.getApiVersion()
-                            + " · "
-                            + meta.getOperationCount()
-                            + " ops",
-                    meta.getSourceKind().getShortLabel() + " · v" + meta.getEngineVersion());
-            sdkStatusPillPanel.setToolTipText(buildMetadataTooltip(meta, null));
-            statusSdkLabel.setToolTipText(buildMetadataTooltip(meta, null));
+                    summary,
+                    version,
+                    badge + " · " + summary + " · API v" + meta.getApiVersion(),
+                    badge + " · " + version);
+            sdkStatusPillPanel.setToolTipText(buildMetadataTooltip(meta));
+            statusSdkLabel.setToolTipText(buildMetadataTooltip(meta));
 
             boolean catalogueChanged = snap.activeCatalogue() != lastLoadedCatalogue;
             if (catalogueChanged) {
@@ -2662,12 +2581,12 @@ public class DecodeBoxPanel extends AbstractPanel {
     }
 
     private void setSdkHeaderAndStatusText(
-            String fullHeaderHost,
-            String compactHeaderHost,
+            String fullHeaderVersion,
+            String compactHeaderVersion,
             String fullStatusSdk,
             String compactStatusSdk) {
-        this.fullHeaderHostText = fullHeaderHost == null ? "" : fullHeaderHost;
-        this.compactHeaderHostText = compactHeaderHost == null ? "" : compactHeaderHost;
+        this.fullHeaderVersionText = fullHeaderVersion == null ? "" : fullHeaderVersion;
+        this.compactHeaderVersionText = compactHeaderVersion == null ? "" : compactHeaderVersion;
         this.fullStatusSdkText = fullStatusSdk == null ? "" : fullStatusSdk;
         this.compactStatusSdkText = compactStatusSdk == null ? "" : compactStatusSdk;
         applyResponsiveHeaderAndStatusWidth(getWidth());
@@ -2679,9 +2598,9 @@ public class DecodeBoxPanel extends AbstractPanel {
         boolean ultraNarrowStatus = totalWidth > 0 && totalWidth < 720;
         boolean hideSdkInStatus = totalWidth > 0 && totalWidth < 600;
 
-        String headerHost = narrowHeader ? compactHeaderHostText : fullHeaderHostText;
-        if (!headerHost.equals(sdkHostVersionLabel.getText())) {
-            sdkHostVersionLabel.setText(headerHost);
+        String headerVersion = narrowHeader ? compactHeaderVersionText : fullHeaderVersionText;
+        if (!headerVersion.equals(sdkVersionLabel.getText())) {
+            sdkVersionLabel.setText(headerVersion);
         }
 
         String statusSdk = narrowStatus ? compactStatusSdkText : fullStatusSdkText;
@@ -2745,13 +2664,6 @@ public class DecodeBoxPanel extends AbstractPanel {
                             controller.getRuntimeSnapshot().errorCode());
             stateIcon =
                     DecodeBoxIcons.alertCircle(
-                            12, () -> activeTheme == null ? Color.WHITE : activeTheme.statusFg());
-        } else if (!sdkReady
-                && controller.getRuntimeSnapshot().status()
-                        == DecodeBoxSdkController.Status.LOADING) {
-            stateText = DecodeBoxMessages.get("decodebox.status.checking");
-            stateIcon =
-                    DecodeBoxIcons.refresh(
                             12, () -> activeTheme == null ? Color.WHITE : activeTheme.statusFg());
         } else if (!sdkReady) {
             stateText = DecodeBoxMessages.get("decodebox.status.initializing");
@@ -2989,9 +2901,6 @@ public class DecodeBoxPanel extends AbstractPanel {
                             ? t.error()
                             : t.warning();
             borderColor = fgColor;
-        } else if (snap.status() == DecodeBoxSdkController.Status.ERROR) {
-            fgColor = t.warning();
-            borderColor = t.warning();
         } else {
             fgColor = t.success();
             borderColor = t.borderStrong();
@@ -2999,7 +2908,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         sdkStatusDotLabel.setIcon(DecodeBoxIcons.statusDot(8, () -> fgColor));
         sdkStatusPillPanel.setBackground(t.surface());
         sdkSourceBadgeLabel.setForeground(fgColor);
-        sdkHostVersionLabel.setForeground(t.mutedText());
+        sdkVersionLabel.setForeground(t.mutedText());
         sdkStatusPillPanel.setBorder(
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(borderColor, 1),
@@ -3086,22 +2995,6 @@ public class DecodeBoxPanel extends AbstractPanel {
                     DecodeBoxSelectionData.fromRawBytes("File: " + file.getName(), bytes));
         } catch (Exception ex) {
             showOutputError(ex);
-        }
-    }
-
-    private static String extractHostLabel(String rawUrl) {
-        if (rawUrl == null || rawUrl.isBlank()) {
-            return "unknown";
-        }
-        try {
-            URI uri = URI.create(rawUrl.trim());
-            String host = uri.getHost();
-            if (host == null || host.isBlank()) {
-                return rawUrl.trim();
-            }
-            return uri.getPort() > 0 ? host + ":" + uri.getPort() : host;
-        } catch (Exception ignored) {
-            return rawUrl.trim();
         }
     }
 
@@ -3250,10 +3143,9 @@ public class DecodeBoxPanel extends AbstractPanel {
                 () -> activeTheme);
     }
 
-    private static String buildMetadataTooltip(SdkMetadata m, String reloadError) {
+    private static String buildMetadataTooltip(SdkMetadata m) {
         StringBuilder sb = new StringBuilder("<html>");
-        sb.append("<b>Active Source:</b> ").append(escapeHtml(m.getSourceKind().getShortLabel()));
-        sb.append("<br><b>Location:</b> ").append(escapeHtml(m.getSourceLocation()));
+        sb.append(DecodeBoxMessages.get("decodebox.header.sdk.bundled"));
         sb.append("<br><b>API / Engine:</b> ")
                 .append(escapeHtml(m.getApiVersion()))
                 .append(" / ")
@@ -3265,12 +3157,6 @@ public class DecodeBoxPanel extends AbstractPanel {
                 .append(" operations)");
         if (!m.getSha256().isBlank()) {
             sb.append("<br><b>SHA-256:</b> ").append(escapeHtml(m.getSha256()));
-        }
-        if (!m.getIntegrityMethod().isBlank()) {
-            sb.append("<br><b>Integrity:</b> ").append(escapeHtml(m.getIntegrityMethod()));
-        }
-        if (reloadError != null && !reloadError.isBlank()) {
-            sb.append("<br><b>Last Reload Error:</b> ").append(escapeHtml(reloadError));
         }
         sb.append("</html>");
         return sb.toString();

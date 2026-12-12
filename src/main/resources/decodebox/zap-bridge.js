@@ -11,6 +11,9 @@
     "bake",
     "detect",
     "autoDecode",
+    "inspect",
+    "identify",
+    "hints",
   ];
   var missing = [];
   for (var i = 0; i < requiredFunctions.length; i++) {
@@ -128,25 +131,8 @@
       var opts = optionsJson ? JSON.parse(String(optionsJson)) : {};
       var input = toInputBytes(javaBytes);
       settleWith(function () {
-        var inspectPromise =
-          typeof globalThis.DecodeBox.inspect === "function"
-            ? globalThis.DecodeBox.inspect(input, opts)
-            : globalThis.DecodeBox.autoDecode(input, opts.decode).then(function (root) {
-                if (typeof globalThis.DecodeBox.analyse === "function") {
-                  return globalThis.DecodeBox.analyse(input, opts.analyse).then(function (analysis) {
-                    return { root: root, analysis: analysis };
-                  });
-                }
-                return { root: root, analysis: null };
-              });
-
-        return inspectPromise.then(function (insp) {
-          var idPromise =
-            typeof globalThis.DecodeBox.identify === "function"
-              ? globalThis.DecodeBox.identify(input)
-              : Promise.resolve(null);
-
-          return idPromise.then(function (identification) {
+        return globalThis.DecodeBox.inspect(input, opts).then(function (insp) {
+          return globalThis.DecodeBox.identify(input).then(function (identification) {
             return {
               root: insp ? insp.root : null,
               analysis: insp ? insp.analysis : null,
@@ -162,15 +148,6 @@
       var opts = optionsJson ? JSON.parse(String(optionsJson)) : {};
       var input = toInputBytes(javaBytes);
       settleWith(function () {
-        if (typeof globalThis.DecodeBox.hints !== "function") {
-          return {
-            flags: [],
-            hints: [],
-            layers: 0,
-            truncated: false,
-            durationMs: 0,
-          };
-        }
         return globalThis.DecodeBox.hints(input, opts);
       }, callback);
     },

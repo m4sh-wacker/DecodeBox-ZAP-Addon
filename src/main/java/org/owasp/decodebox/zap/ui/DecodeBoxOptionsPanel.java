@@ -49,20 +49,13 @@ public class DecodeBoxOptionsPanel extends AbstractParamPanel {
     @Override
     public void initParam(Object obj) {
         DecodeBoxParam param = resolveParam(obj);
-        settingsPanel.loadFromConfig(param.toSnapshot());
         settingsPanel.applyPreferencesSnapshot(param.toUiPreferencesSnapshot());
         settingsPanel.applySnapshot(controller.getRuntimeSnapshot());
     }
 
     @Override
-    public void validateParam(Object obj) throws Exception {
-        settingsPanel.validateDraftSyntaxOrThrow();
-    }
-
-    @Override
     public void saveParam(Object obj) throws Exception {
         DecodeBoxParam param = resolveParam(obj);
-        param.applyFrom(settingsPanel.buildDraftConfig());
         param.applyUiPreferences(settingsPanel.buildDraftPreferences());
     }
 

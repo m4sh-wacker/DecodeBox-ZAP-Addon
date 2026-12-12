@@ -33,10 +33,7 @@ import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxThemeMode;
 
-/**
- * Coordinates persistent {@link DecodeBoxParam} SDK settings & UI preferences with live {@link
- * DecodeBoxEngine} lifecycle, tracking both configured and actually active SDK provenance.
- */
+/** Coordinates the bundled SDK lifecycle and persistent workbench preferences. */
 public final class DecodeBoxSdkController {
 
     public enum Status {
@@ -46,10 +43,8 @@ public final class DecodeBoxSdkController {
         ERROR
     }
 
-    /** Snapshot describing configured vs active SDK state for header & settings views. */
     public record RuntimeSnapshot(
             Status status,
-            SdkSourceConfig configuredConfig,
             SdkMetadata activeMetadata,
             OperationCatalogue activeCatalogue,
             String errorCode,
@@ -57,12 +52,6 @@ public final class DecodeBoxSdkController {
 
         public boolean hasActiveSdk() {
             return activeMetadata != null && activeCatalogue != null;
-        }
-
-        public ActiveSdkSourceKind activeSourceKind() {
-            return activeMetadata == null
-                    ? ActiveSdkSourceKind.NONE
-                    : activeMetadata.getSourceKind();
         }
     }
 
@@ -78,8 +67,7 @@ public final class DecodeBoxSdkController {
         this.engine = Objects.requireNonNull(engine, "engine");
         this.currentSnapshot =
                 new AtomicReference<>(
-                        new RuntimeSnapshot(
-                                Status.UNINITIALIZED, param.toSnapshot(), null, null, null, null));
+                        new RuntimeSnapshot(Status.UNINITIALIZED, null, null, null, null));
     }
 
     public DecodeBoxParam getParam() {
@@ -92,10 +80,6 @@ public final class DecodeBoxSdkController {
 
     public RuntimeSnapshot getRuntimeSnapshot() {
         return currentSnapshot.get();
-    }
-
-    public SdkSourceConfig getConfiguredConfig() {
-        return param.toSnapshot();
     }
 
     public DecodeBoxUiPreferences getUiPreferences() {
@@ -122,17 +106,17 @@ public final class DecodeBoxSdkController {
         prefListeners.remove(listener);
     }
 
-    public void updateUiPreferences(DecodeBoxUiPreferences next, boolean persistImmediately) {
+    public boolean updateUiPreferences(DecodeBoxUiPreferences next, boolean persistImmediately) {
         if (next == null) {
-            return;
+            return false;
         }
+        boolean saved;
         synchronized (param) {
             param.applyUiPreferences(next);
-            if (persistImmediately) {
-                param.saveImmediately();
-            }
+            saved = !persistImmediately || param.saveImmediately();
         }
         notifyPrefListeners(param.toUiPreferencesSnapshot());
+        return saved;
     }
 
     public void cycleThemeMode(boolean persistImmediately) {
@@ -149,143 +133,35 @@ public final class DecodeBoxSdkController {
         updateUiPreferences(current.withThemeMode(next), persistImmediately);
     }
 
-    private volatile CompletableFuture<SdkInitResult> inFlightStartup;
+    private CompletableFuture<SdkInitResult> startup;
 
-    public CompletableFuture<SdkInitResult> initializeStartup() {
-        SdkSourceConfig config = param.toSnapshot();
-        RuntimeSnapshot snap = currentSnapshot.get();
-        CompletableFuture<SdkInitResult> activeStartup = this.inFlightStartup;
-        if (snap.status() == Status.LOADING
-                && activeStartup != null
-                && !activeStartup.isDone()
-                && Objects.equals(snap.configuredConfig(), config)) {
-            return activeStartup;
+    public synchronized CompletableFuture<SdkInitResult> initializeStartup() {
+        if (startup == null || startup.isCompletedExceptionally()) {
+            publish(new RuntimeSnapshot(Status.LOADING, null, null, null, null));
+            startup = engine.initialize().whenComplete(this::finishStartup);
         }
-        publishLoading(config);
-        CompletableFuture<SdkInitResult> fut =
-                handleReloadFuture(engine.initialize(), config, false);
-        this.inFlightStartup = fut;
-        return fut;
+        return startup;
     }
 
-    public CompletableFuture<SdkInitResult> validateCandidate(
-            SdkSourceConfig candidate, SdkApprovalHandler approvalHandler) {
-        SdkSourceConfig effective = candidate == null ? param.toSnapshot() : candidate;
-        return engine.validateCandidate(effective, approvalHandler);
-    }
-
-    public CompletableFuture<SdkInitResult> applyAndReload(
-            SdkSourceConfig newConfig,
-            SdkApprovalHandler approvalHandler,
-            boolean persistImmediately) {
-        SdkSourceConfig effective = newConfig == null ? param.toSnapshot() : newConfig;
-        synchronized (param) {
-            param.applyFrom(effective);
-            if (persistImmediately) {
-                param.saveImmediately();
-            }
+    private void finishStartup(SdkInitResult result, Throwable error) {
+        if (error == null) {
+            publish(
+                    new RuntimeSnapshot(
+                            Status.READY, result.metadata(), result.catalogue(), null, null));
+            return;
         }
-        publishLoading(effective);
-        return handleReloadFuture(engine.reload(effective, approvalHandler), effective, true);
+        Throwable cause = unwrapCause(error);
+        String code = cause instanceof DecodeBoxSdkException sdkEx ? sdkEx.getErrorCode() : null;
+        String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
+        publish(new RuntimeSnapshot(Status.ERROR, null, null, code, message));
     }
 
-    public CompletableFuture<SdkInitResult> reloadCurrentConfig(
-            SdkApprovalHandler approvalHandler) {
-        SdkSourceConfig config = param.toSnapshot();
-        publishLoading(config);
-        return handleReloadFuture(engine.reload(config, approvalHandler), config, true);
-    }
-
-    public CompletableFuture<SdkInitResult> onExternalOptionsChanged(
-            SdkApprovalHandler approvalHandler) {
+    public void onExternalOptionsChanged() {
         notifyPrefListeners(param.toUiPreferencesSnapshot());
-        SdkSourceConfig updated = param.toSnapshot();
-        RuntimeSnapshot snap = currentSnapshot.get();
-        if (snap.hasActiveSdk() && Objects.equals(snap.configuredConfig(), updated)) {
-            return CompletableFuture.completedFuture(
-                    new SdkInitResult(snap.activeMetadata(), snap.activeCatalogue()));
-        }
-        CompletableFuture<SdkInitResult> activeStartup = this.inFlightStartup;
-        if (snap.status() == Status.LOADING
-                && activeStartup != null
-                && !activeStartup.isDone()
-                && Objects.equals(snap.configuredConfig(), updated)) {
-            return activeStartup;
-        }
-        publishLoading(updated);
-        return handleReloadFuture(engine.reload(updated, approvalHandler), updated, true);
     }
 
-    private CompletableFuture<SdkInitResult> handleReloadFuture(
-            CompletableFuture<SdkInitResult> future,
-            SdkSourceConfig targetConfig,
-            boolean persistApprovedIfSucceeded) {
-        return future.whenComplete(
-                (result, error) -> {
-                    if (error != null) {
-                        Throwable cause = unwrapCause(error);
-                        String code =
-                                cause instanceof DecodeBoxSdkException sdkEx
-                                        ? sdkEx.getErrorCode()
-                                        : null;
-                        String message =
-                                cause.getMessage() != null ? cause.getMessage() : cause.toString();
-
-                        SdkInitResult preserved = engine.getActiveInitResult();
-                        RuntimeSnapshot failedSnap =
-                                new RuntimeSnapshot(
-                                        Status.ERROR,
-                                        param.toSnapshot(),
-                                        preserved != null ? preserved.metadata() : null,
-                                        preserved != null ? preserved.catalogue() : null,
-                                        code,
-                                        message);
-                        currentSnapshot.set(failedSnap);
-                        notifyListeners(failedSnap);
-                        return;
-                    }
-
-                    SdkMetadata meta = result.metadata();
-                    if (persistApprovedIfSucceeded
-                            && meta.getSha256() != null
-                            && !meta.getSha256().isBlank()
-                            && !meta.getIntegrityMethod().contains("Bypassed")
-                            && (meta.getSourceKind() == ActiveSdkSourceKind.SELF_HOSTED
-                                    || (meta.getSourceKind() == ActiveSdkSourceKind.HOSTED
-                                            && meta.getIntegrityMethod().contains("Approved")))) {
-                        String key = "url:" + targetConfig.targetLocationDisplay();
-                        param.recordApproval(key, meta.getSha256());
-                        param.saveImmediately();
-                    }
-
-                    RuntimeSnapshot readySnap =
-                            new RuntimeSnapshot(
-                                    Status.READY,
-                                    param.toSnapshot(),
-                                    meta,
-                                    result.catalogue(),
-                                    null,
-                                    null);
-                    currentSnapshot.set(readySnap);
-                    notifyListeners(readySnap);
-                });
-    }
-
-    private void publishLoading(SdkSourceConfig configured) {
-        SdkInitResult preserved = engine.getActiveInitResult();
-        RuntimeSnapshot loadingSnap =
-                new RuntimeSnapshot(
-                        Status.LOADING,
-                        configured,
-                        preserved != null ? preserved.metadata() : null,
-                        preserved != null ? preserved.catalogue() : null,
-                        null,
-                        null);
-        currentSnapshot.set(loadingSnap);
-        notifyListeners(loadingSnap);
-    }
-
-    private void notifyListeners(RuntimeSnapshot snapshot) {
+    private void publish(RuntimeSnapshot snapshot) {
+        currentSnapshot.set(snapshot);
         for (Consumer<RuntimeSnapshot> listener : listeners) {
             listener.accept(snapshot);
         }

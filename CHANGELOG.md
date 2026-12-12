@@ -10,11 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Automatic live inspection & multilayer detection (`DecodeBox.inspect()`, `DecodeBox.identify()`, 220 ms debounce, bounded single-slot latest-wins coalescing, Look deeper, confidence bars, evidence chips, findings, and defanged indicators) paired with contextual next-step **Suggestions** (`DecodeBox.hints()`).
 - Auto Bake mode (enabled by default) with stale output badge when disabled and `Ctrl+Enter` manual execution.
 - Unified Explorer-style searchable, category-grouped Operations selector (`Ctrl+K`) and multi-step Recipe workspace (`Ctrl+B` sidebar toggle) with saved recipes persistence and upstream-compatible v1 JSON export/import (`decodebox-recipes.json`).
-- Hosted (`https://decodebox.owasp.org/api`) and Self-hosted (`http://127.0.0.1:3000/api`) SDK sources (`HostedSdkSource`, `SelfHostedSdkSource`) with automatic startup health/metadata validation, strict JVM TLS verification, pre-execution SHA-256 verification, verified cache, runtime preservation, and tabbed Settings shared with `Tools > Options > DecodeBox`.
+- Bundled the official DecodeBox v0.3.5 JavaScript SDK for offline startup and local processing inside ZAP’s GraalJS runtime. The add-on verifies size, SHA-256, API compatibility, and the operation catalogue before showing Ready. SDK updates ship with add-on releases.
+- Added read-only SDK information to Settings and Tools → Options → DecodeBox. Startup ignores legacy SDK configuration and requires no SDK download or network connection.
 - Tagged release GitHub Actions workflow packaging and attaching the `.zap` add-on artifact.
 
 ### Fixed
 - Resolved ZAP internationalization prefix mismatch causing `!decodebox.*!` message keys to appear.
 - Improved disabled button contrast (including `Save Current` in Saved Recipes and disabled toolbar buttons) across Dark and Light themes.
-- Fixed Settings horizontal scrolling, clipped labels, and oversized dialog dimensions via tabbed layout with clear `Checking...` and categorized TLS/Network/API diagnostics.
-- Reduced EDT stalls by deduplicating concurrent SDK startup checks, reusing a configured HTTP client, and asynchronously coalescing Explorer selection config saves.
+- Fixed Settings horizontal scrolling, clipped labels, and oversized dialog dimensions with a tabbed layout.
+- Kept SDK initialization off the Swing event thread and coalesced Explorer selection preference saves.

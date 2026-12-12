@@ -52,7 +52,6 @@ import org.owasp.decodebox.zap.model.RecipeStepInfo;
 import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.owasp.decodebox.zap.sdk.DecodeBoxUiPreferences;
@@ -239,20 +238,7 @@ class DecodeBoxThemeAndPreferencesTest {
                 return CompletableFuture.completedFuture(
                         new SdkInitResult(
                                 new SdkMetadata(
-                                        "1.0.0",
-                                        "0.2.0",
-                                        "stub",
-                                        1,
-                                        1024,
-                                        1024,
-                                        64,
-                                        false,
-                                        false,
-                                        ActiveSdkSourceKind.HOSTED,
-                                        "https://decodebox.owasp.org/api",
-                                        "abc",
-                                        false,
-                                        "SHA-256"),
+                                        "1.0.0", "0.2.0", "stub", 1, 1024, 1024, 64, false, false),
                                 cat));
             }
 

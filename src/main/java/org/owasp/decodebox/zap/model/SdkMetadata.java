@@ -20,8 +20,6 @@
 package org.owasp.decodebox.zap.model;
 
 import java.util.Map;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
-import org.owasp.decodebox.zap.sdk.SdkBundle;
 
 /** Metadata, capability limits, and verified source provenance of an initialized DecodeBox SDK. */
 public final class SdkMetadata {
@@ -35,11 +33,7 @@ public final class SdkMetadata {
     private final int maxSteps;
     private final boolean cryptography;
     private final boolean secureRandom;
-    private final ActiveSdkSourceKind sourceKind;
-    private final String sourceLocation;
     private final String sha256;
-    private final boolean loadedFromCache;
-    private final String integrityMethod;
 
     public SdkMetadata(
             String apiVersion,
@@ -61,10 +55,6 @@ public final class SdkMetadata {
                 maxSteps,
                 cryptography,
                 secureRandom,
-                ActiveSdkSourceKind.HOSTED,
-                "",
-                "",
-                false,
                 "");
     }
 
@@ -78,11 +68,7 @@ public final class SdkMetadata {
             int maxSteps,
             boolean cryptography,
             boolean secureRandom,
-            ActiveSdkSourceKind sourceKind,
-            String sourceLocation,
-            String sha256,
-            boolean loadedFromCache,
-            String integrityMethod) {
+            String sha256) {
         this.apiVersion = apiVersion;
         this.engineVersion = engineVersion;
         this.runtimeName = runtimeName;
@@ -92,19 +78,11 @@ public final class SdkMetadata {
         this.maxSteps = maxSteps;
         this.cryptography = cryptography;
         this.secureRandom = secureRandom;
-        this.sourceKind = sourceKind == null ? ActiveSdkSourceKind.NONE : sourceKind;
-        this.sourceLocation = sourceLocation == null ? "" : sourceLocation;
-        this.sha256 = sha256 == null ? "" : sha256;
-        this.loadedFromCache = loadedFromCache;
-        this.integrityMethod = integrityMethod == null ? "" : integrityMethod;
-    }
-
-    public static SdkMetadata fromInitPayload(Map<String, Object> root, int operationCount) {
-        return fromInitPayload(root, operationCount, null);
+        this.sha256 = sha256;
     }
 
     public static SdkMetadata fromInitPayload(
-            Map<String, Object> root, int operationCount, SdkBundle bundle) {
+            Map<String, Object> root, int operationCount, String sha256) {
         Map<String, Object> caps = JsonCodec.asMap(root.get("capabilities"));
         return new SdkMetadata(
                 JsonCodec.asString(root, "apiVersion", "?"),
@@ -116,11 +94,7 @@ public final class SdkMetadata {
                 JsonCodec.asInt(caps, "maxSteps", 128),
                 JsonCodec.asBoolean(caps, "cryptography", false),
                 JsonCodec.asBoolean(caps, "secureRandom", false),
-                bundle != null ? bundle.sourceKind() : ActiveSdkSourceKind.HOSTED,
-                bundle != null ? bundle.location() : "",
-                bundle != null ? bundle.sha256() : "",
-                bundle != null && bundle.loadedFromCache(),
-                bundle != null ? bundle.integrityMethod() : "");
+                sha256);
     }
 
     public String getApiVersion() {
@@ -159,23 +133,7 @@ public final class SdkMetadata {
         return secureRandom;
     }
 
-    public ActiveSdkSourceKind getSourceKind() {
-        return sourceKind;
-    }
-
-    public String getSourceLocation() {
-        return sourceLocation;
-    }
-
     public String getSha256() {
         return sha256;
-    }
-
-    public boolean isLoadedFromCache() {
-        return loadedFromCache;
-    }
-
-    public String getIntegrityMethod() {
-        return integrityMethod;
     }
 }

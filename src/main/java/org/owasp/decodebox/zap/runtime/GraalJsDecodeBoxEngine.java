@@ -19,6 +19,7 @@
  */
 package org.owasp.decodebox.zap.runtime;
 
+import com.oracle.truffle.js.scriptengine.GraalJSScriptEngine;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -33,8 +34,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
-import java.util.function.Supplier;
 import javax.script.Invocable;
 import javax.script.ScriptEngine;
 import javax.script.ScriptException;
@@ -51,30 +50,21 @@ import org.owasp.decodebox.zap.model.OperationInfo;
 import org.owasp.decodebox.zap.model.RecipeStepInfo;
 import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
+import org.owasp.decodebox.zap.sdk.BundledSdk;
 import org.owasp.decodebox.zap.sdk.DecodeBoxUiPreferences;
-import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
-import org.owasp.decodebox.zap.sdk.SdkBundle;
-import org.owasp.decodebox.zap.sdk.SdkCacheStore;
 import org.owasp.decodebox.zap.sdk.SdkSecurityPolicy;
-import org.owasp.decodebox.zap.sdk.SdkSource;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
-import org.owasp.decodebox.zap.sdk.SdkSourceFactory;
-import org.parosproxy.paros.control.Control;
-import org.zaproxy.zap.extension.script.ExtensionScript;
-import org.zaproxy.zap.extension.script.ScriptEngineWrapper;
 
 /**
  * Serialized, thread-confined GraalJS runtime wrapper for the DecodeBox JavaScript SDK.
  *
- * <p>Supports pluggable verified {@link SdkSource} loaders, runtime generation checks on source
- * switches, bounded single-slot latest-wins coalescing for live analysis and Auto Bake so rapid
- * typing never queues unbounded work, isolated candidate staging validation, and safe cleanup.
+ * <p>The verified SDK and bridge share a single worker. Live analysis and Auto Bake each coalesce
+ * pending work so rapid typing does not queue unbounded work.
  */
 public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
 
     /** Factory supplying a fresh GraalJS {@link ScriptEngine}. */
     @FunctionalInterface
-    public interface ScriptEngineSupplier {
+    interface ScriptEngineSupplier {
         ScriptEngine createEngine() throws DecodeBoxSdkException;
     }
 
@@ -186,12 +176,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
     private static final Logger LOGGER = LogManager.getLogger(GraalJsDecodeBoxEngine.class);
 
     private static final String BRIDGE_RESOURCE = "/decodebox/zap-bridge.js";
-    private static final String GRAALJS_ENGINE_NAME = "Graal.js";
 
     private final ScriptEngineSupplier engineSupplier;
-    private final Supplier<SdkSourceConfig> configSupplier;
-    private final Function<SdkSourceConfig, SdkSource> sourceFactory;
-    private final SdkCacheStore cacheStore;
     private final ExecutorService worker;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicLong runtimeGeneration = new AtomicLong(0);
@@ -203,39 +189,14 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
     private ScriptEngine scriptEngine;
     private Invocable invocable;
     private Object bridgeObject;
-    private volatile SdkInitResult cachedInit;
+    private SdkInitResult cachedInit;
 
     public GraalJsDecodeBoxEngine() {
-        this(
-                GraalJsDecodeBoxEngine::acquireZapGraalJsEngine,
-                SdkSourceConfig::defaults,
-                new SdkCacheStore());
+        this(DecodeBoxGraalContext::createEngine);
     }
 
-    public GraalJsDecodeBoxEngine(Supplier<SdkSourceConfig> configSupplier) {
-        this(GraalJsDecodeBoxEngine::acquireZapGraalJsEngine, configSupplier, new SdkCacheStore());
-    }
-
-    public GraalJsDecodeBoxEngine(ScriptEngineSupplier engineSupplier) {
-        this(engineSupplier, SdkSourceConfig::defaults, null, SdkSourceFactory::create);
-    }
-
-    public GraalJsDecodeBoxEngine(
-            ScriptEngineSupplier engineSupplier,
-            Supplier<SdkSourceConfig> configSupplier,
-            SdkCacheStore cacheStore) {
-        this(engineSupplier, configSupplier, cacheStore, SdkSourceFactory::create);
-    }
-
-    GraalJsDecodeBoxEngine(
-            ScriptEngineSupplier engineSupplier,
-            Supplier<SdkSourceConfig> configSupplier,
-            SdkCacheStore cacheStore,
-            Function<SdkSourceConfig, SdkSource> sourceFactory) {
+    GraalJsDecodeBoxEngine(ScriptEngineSupplier engineSupplier) {
         this.engineSupplier = Objects.requireNonNull(engineSupplier, "engineSupplier");
-        this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
-        this.sourceFactory = Objects.requireNonNull(sourceFactory, "sourceFactory");
-        this.cacheStore = cacheStore;
         this.worker =
                 Executors.newSingleThreadExecutor(
                         runnable -> {
@@ -247,64 +208,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
 
     @Override
     public CompletableFuture<SdkInitResult> initialize() {
-        return submitTask(
-                () -> {
-                    if (cachedInit != null) {
-                        return cachedInit;
-                    }
-                    SdkSourceConfig config = configSupplier.get();
-                    SdkBundle bundle =
-                            sourceFactory
-                                    .apply(config)
-                                    .load(SdkSource.SdkLoadRequest.background(config, cacheStore));
-                    return promoteBundleOnWorker(bundle);
-                });
-    }
-
-    @Override
-    public CompletableFuture<SdkInitResult> reload(
-            SdkSourceConfig config, SdkApprovalHandler approvalHandler) {
-        SdkSourceConfig effectiveConfig =
-                config != null ? config : Objects.requireNonNull(configSupplier.get());
-        return submitTask(
-                () -> {
-                    SdkSource.SdkLoadRequest request =
-                            approvalHandler != null
-                                    ? SdkSource.SdkLoadRequest.interactive(
-                                            effectiveConfig, approvalHandler, cacheStore)
-                                    : SdkSource.SdkLoadRequest.background(
-                                            effectiveConfig, cacheStore);
-                    SdkBundle bundle = sourceFactory.apply(effectiveConfig).load(request);
-                    return promoteBundleOnWorker(bundle);
-                });
-    }
-
-    @Override
-    public CompletableFuture<SdkInitResult> validateCandidate(
-            SdkSourceConfig config, SdkApprovalHandler approvalHandler) {
-        SdkSourceConfig effectiveConfig =
-                config != null ? config : Objects.requireNonNull(configSupplier.get());
-        return submitTask(
-                () -> {
-                    SdkSource.SdkLoadRequest request =
-                            approvalHandler != null
-                                    ? SdkSource.SdkLoadRequest.interactive(
-                                            effectiveConfig, approvalHandler, cacheStore)
-                                    : SdkSource.SdkLoadRequest.background(
-                                            effectiveConfig, cacheStore);
-                    SdkBundle bundle = sourceFactory.apply(effectiveConfig).load(request);
-                    StagedRuntime staged = stageBundleOnWorker(bundle);
-                    try {
-                        return staged.initResult();
-                    } finally {
-                        closeQuietly(staged.engine());
-                    }
-                });
-    }
-
-    @Override
-    public SdkInitResult getActiveInitResult() {
-        return cachedInit;
+        return submitTask(this::ensureActiveInitialized);
     }
 
     public long getRuntimeGeneration() {
@@ -525,42 +429,27 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         return future;
     }
 
-    private void ensureActiveInitialized() throws DecodeBoxSdkException {
+    private SdkInitResult ensureActiveInitialized() throws DecodeBoxSdkException {
         if (closed.get()) {
             throw new DecodeBoxSdkException("DecodeBox runtime has been closed.");
         }
-        if (cachedInit == null
-                || scriptEngine == null
-                || invocable == null
-                || bridgeObject == null) {
-            SdkSourceConfig config = configSupplier.get();
-            SdkBundle bundle =
-                    SdkSourceFactory.create(config)
-                            .load(SdkSource.SdkLoadRequest.background(config, cacheStore));
-            promoteBundleOnWorker(bundle);
+        if (cachedInit != null) {
+            return cachedInit;
         }
-    }
 
-    private SdkInitResult promoteBundleOnWorker(SdkBundle bundle) throws DecodeBoxSdkException {
-        StagedRuntime staged = stageBundleOnWorker(bundle);
-        ScriptEngine previousEngine = this.scriptEngine;
-
-        // Swap runtime atomically on worker only after staging passes all checks.
+        StagedRuntime staged = stageBundleOnWorker(BundledSdk.load());
+        if (closed.get()) {
+            closeQuietly(staged.engine());
+            throw new DecodeBoxSdkException("DecodeBox runtime has been closed.");
+        }
         this.scriptEngine = staged.engine();
         this.invocable = staged.invocable();
         this.bridgeObject = staged.bridge();
         this.cachedInit = staged.initResult();
-        this.runtimeGeneration.incrementAndGet();
-        liveInspectSlot.cancelPending();
-        liveBakeSlot.cancelPending();
 
-        closeQuietly(previousEngine);
-
-        SdkMetadata metadata = staged.initResult().metadata();
+        SdkMetadata metadata = cachedInit.metadata();
         LOGGER.info(
-                "DecodeBox SDK active ({}): location={}, API {}, Engine {}, runtime {}, {} operations, SHA-256 {}",
-                metadata.getSourceKind().getShortLabel(),
-                metadata.getSourceLocation(),
+                "Bundled DecodeBox SDK active: API {}, Engine {}, runtime {}, {} operations, SHA-256 {}",
                 metadata.getApiVersion(),
                 metadata.getEngineVersion(),
                 metadata.getRuntimeName(),
@@ -569,7 +458,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         return this.cachedInit;
     }
 
-    private StagedRuntime stageBundleOnWorker(SdkBundle bundle) throws DecodeBoxSdkException {
+    private StagedRuntime stageBundleOnWorker(String script) throws DecodeBoxSdkException {
         if (closed.get()) {
             throw new DecodeBoxSdkException("DecodeBox runtime has been closed.");
         }
@@ -583,12 +472,12 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             }
 
             try {
-                engine.eval(bundle.jsSource());
+                engine.eval(script);
             } catch (ScriptException ex) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.INVALID_JS_BUNDLE,
                         "Invalid JavaScript SDK bundle from "
-                                + bundle.location()
+                                + BundledSdk.RESOURCE
                                 + ": "
                                 + ex.getMessage(),
                         ex);
@@ -598,14 +487,14 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             try {
                 engine.eval(bridgeSource);
             } catch (ScriptException ex) {
-                throw classifyBridgeFailure(ex, bundle.location());
+                throw classifyBridgeFailure(ex, BundledSdk.RESOURCE);
             }
 
             Object bridge = engine.eval("globalThis.__decodeboxZapBridge");
             if (bridge == null) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                        "DecodeBox SDK bridge did not register cleanly for " + bundle.location());
+                        "DecodeBox SDK bridge did not register cleanly for " + BundledSdk.RESOURCE);
             }
 
             String initResponse = invokeBridgeOn(inv, bridge, "initialize");
@@ -626,7 +515,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.API_HEALTH_FAILED,
                         "DecodeBox SDK failed health/metadata validation from "
-                                + bundle.location());
+                                + BundledSdk.RESOURCE);
             }
 
             List<OperationInfo> ops = new ArrayList<>();
@@ -639,11 +528,13 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             if (ops.isEmpty()) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.API_HEALTH_FAILED,
-                        "DecodeBox SDK returned 0 valid operations from " + bundle.location());
+                        "DecodeBox SDK returned 0 valid operations from " + BundledSdk.RESOURCE);
             }
 
             OperationCatalogue catalogue = new OperationCatalogue(ops);
-            SdkMetadata metadata = SdkMetadata.fromInitPayload(initMap, catalogue.size(), bundle);
+            SdkMetadata metadata =
+                    SdkMetadata.fromInitPayload(
+                            initMap, catalogue.size(), SdkSecurityPolicy.SDK_SHA256);
             return new StagedRuntime(engine, inv, bridge, new SdkInitResult(metadata, catalogue));
         } catch (DecodeBoxSdkException ex) {
             closeQuietly(engine);
@@ -725,7 +616,11 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
     private static void closeQuietly(ScriptEngine engine) {
         if (engine instanceof AutoCloseable closeable) {
             try {
-                closeable.close();
+                if (engine instanceof GraalJSScriptEngine graal) {
+                    DecodeBoxGraalContext.close(graal);
+                } else {
+                    closeable.close();
+                }
             } catch (Exception ex) {
                 LOGGER.warn("Failed to close GraalJS ScriptEngine cleanly", ex);
             }
@@ -748,41 +643,5 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             }
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         }
-    }
-
-    private static ScriptEngine acquireZapGraalJsEngine() throws DecodeBoxSdkException {
-        ExtensionScript extensionScript =
-                Control.getSingleton().getExtensionLoader().getExtension(ExtensionScript.class);
-        if (extensionScript == null) {
-            throw new DecodeBoxSdkException(
-                    DecodeBoxSdkException.GRAALJS_INIT_FAILED,
-                    "ZAP Script Console extension (ExtensionScript) is not available.");
-        }
-
-        ScriptEngineWrapper wrapper;
-        try {
-            wrapper = extensionScript.getEngineWrapper(GRAALJS_ENGINE_NAME);
-        } catch (RuntimeException ex) {
-            throw new DecodeBoxSdkException(
-                    DecodeBoxSdkException.GRAALJS_INIT_FAILED,
-                    "GraalJS scripting engine ('"
-                            + GRAALJS_ENGINE_NAME
-                            + "') is not available. Ensure the GraalVM JavaScript add-on is installed and enabled.",
-                    ex);
-        }
-
-        if (wrapper == null) {
-            throw new DecodeBoxSdkException(
-                    DecodeBoxSdkException.GRAALJS_INIT_FAILED,
-                    "GraalJS engine wrapper ('" + GRAALJS_ENGINE_NAME + "') returned null.");
-        }
-
-        ScriptEngine engine = wrapper.getEngine();
-        if (engine == null) {
-            throw new DecodeBoxSdkException(
-                    DecodeBoxSdkException.GRAALJS_INIT_FAILED,
-                    "GraalJS engine wrapper returned a null ScriptEngine.");
-        }
-        return engine;
     }
 }

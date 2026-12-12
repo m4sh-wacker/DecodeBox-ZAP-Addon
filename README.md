@@ -16,9 +16,11 @@ DecodeBox adds a workbench to ZAP for inspecting and transforming data from HTTP
 
 ## SDK integration
 
-By default, the add-on downloads the JavaScript SDK from [decodebox.owasp.org/api](https://decodebox.owasp.org/api). The SDK processes input locally in ZAP’s GraalJS runtime. To use your own endpoint, choose **Self-hosted SDK** under **Tools → Options → DecodeBox**.
+The add-on includes the official [DecodeBox v0.3.5 classic SDK](https://github.com/OWASP/DecodeBox/tree/v0.3.5/src/sdk) (API 1.0.0). Once the add-on and GraalVM JavaScript are installed, you can start ZAP and process data offline. DecodeBox verifies the bundled script against its pinned SHA-256 before running it locally in a restricted GraalJS context. It never downloads SDK code, checks for updates, or sends workbench data to an SDK server.
 
-[SDK source](https://github.com/OWASP/DecodeBox/tree/main/src/sdk) · [SDK documentation](https://github.com/OWASP/DecodeBox/tree/main/docs/sdk)
+**Tools → Options → DecodeBox → Bundled SDK** shows the local runtime status, versions, operation count, and checksum. Older SDK settings and caches are ignored. SDK updates ship with future add-on releases.
+
+The [SDK notice](src/main/resources/decodebox/SDK-NOTICE.txt) records the source commit, build steps, checksum, and licenses. Building this add-on with the Gradle wrapper uses the checked-in script and requires no Node.js installation.
 
 ## Usage
 

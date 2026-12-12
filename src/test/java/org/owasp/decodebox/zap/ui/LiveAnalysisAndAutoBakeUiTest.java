@@ -66,12 +66,8 @@ import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.model.TerminusInfo;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
-import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
-import org.owasp.decodebox.zap.sdk.SdkSourceMode;
 import org.parosproxy.paros.Constant;
 import org.zaproxy.zap.utils.ZapXmlConfiguration;
 
@@ -232,7 +228,7 @@ class LiveAnalysisAndAutoBakeUiTest {
                 () -> {
                     DecodeBoxSettingsDialog dialog = new DecodeBoxSettingsDialog(null, controller);
                     DecodeBoxSettingsPanel settings = dialog.getSettingsPanel();
-                    assertEquals(5, settings.getTabbedPane().getTabCount());
+                    assertEquals(4, settings.getTabbedPane().getTabCount());
                     dialog.setSize(620, 560);
                     dialog.validate();
                     dialog.doLayout();
@@ -256,7 +252,6 @@ class LiveAnalysisAndAutoBakeUiTest {
                                     "Tab " + i + " viewport child must track viewport width");
                         }
                     }
-                    assertTrue(settings.getLocalHostingHintArea().getLineWrap());
                     dialog.dispose();
                     ref[0].dispose();
                 });
@@ -269,7 +264,6 @@ class LiveAnalysisAndAutoBakeUiTest {
 
         DecodeBoxParam param = new DecodeBoxParam();
         param.load(new ZapXmlConfiguration());
-        param.setSourceMode(SdkSourceMode.HOSTED);
 
         InspectableStubEngine engine = new InspectableStubEngine();
         DecodeBoxSdkController controller = new DecodeBoxSdkController(param, engine);
@@ -510,19 +504,8 @@ class LiveAnalysisAndAutoBakeUiTest {
                                     1024,
                                     64,
                                     false,
-                                    false,
-                                    ActiveSdkSourceKind.HOSTED,
-                                    "https://decodebox.owasp.org/api",
-                                    "sha256",
-                                    false,
-                                    "SHA-256"),
+                                    false),
                             catalogue));
-        }
-
-        @Override
-        public CompletableFuture<SdkInitResult> reload(
-                SdkSourceConfig config, SdkApprovalHandler approvalHandler) {
-            return initialize();
         }
 
         @Override
