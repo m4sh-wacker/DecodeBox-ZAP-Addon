@@ -55,10 +55,21 @@ spotless {
 }
 
 dependencies {
+    // Compile against the GraalJS API shipped by ZAP graaljs 0.9.0. ZAP supplies it at runtime.
+    val graalVersion = "22.3.3"
+    compileOnly("org.graalvm.js:js-scriptengine:$graalVersion")
+    testImplementation("org.graalvm.js:js-scriptengine:$graalVersion")
+    testRuntimeOnly("org.graalvm.js:js:$graalVersion")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+val zapArchive = tasks.named<Zip>("jarZapAddOn").flatMap { it.archiveFile }
+
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    inputs.file(zapArchive)
+    systemProperty("decodebox.archive", zapArchive.get().asFile.absolutePath)
+    systemProperty("decodebox.version", project.version)
+    systemProperty("decodebox.zapVersion", zapAddOn.zapVersion.get())
 }

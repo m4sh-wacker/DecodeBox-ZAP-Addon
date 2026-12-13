@@ -509,6 +509,10 @@ public class RecipePanel extends JPanel {
     }
 
     public void setPausedBeforeStep(Integer stepIndex) {
+        if (Objects.equals(pausedBeforeIndex, stepIndex)
+                && pausedBadgeLabel.isVisible() == (stepIndex != null)) {
+            return;
+        }
         this.pausedBeforeIndex = stepIndex;
         if (stepIndex != null) {
             pausedBadgeLabel.setText(
@@ -526,6 +530,10 @@ public class RecipePanel extends JPanel {
     }
 
     public void setStepError(Integer stepIndex, String message) {
+        if (Objects.equals(errorStepIndex, stepIndex)
+                && Objects.equals(errorStepMessage, message)) {
+            return;
+        }
         this.errorStepIndex = stepIndex;
         this.errorStepMessage = message;
         if (message != null && !message.isBlank()) {
@@ -1086,25 +1094,7 @@ public class RecipePanel extends JPanel {
             emptyTitle.setForeground(t.text());
             emptyTitle.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-            JTextArea emptyHint =
-                    new JTextArea(DecodeBoxMessages.get("decodebox.recipe.empty")) {
-                        private static final long serialVersionUID = 1L;
-
-                        @Override
-                        public Dimension getPreferredSize() {
-                            int availW = Math.max(120, stepsContainer.getWidth() - 48);
-                            if (getWidth() != availW) {
-                                setSize(availW, Short.MAX_VALUE);
-                            }
-                            return super.getPreferredSize();
-                        }
-
-                        @Override
-                        public Dimension getMaximumSize() {
-                            Dimension pref = getPreferredSize();
-                            return new Dimension(Integer.MAX_VALUE, pref.height);
-                        }
-                    };
+            JTextArea emptyHint = new WrappedLabel(DecodeBoxMessages.get("decodebox.recipe.empty"));
             emptyHint.setLineWrap(true);
             emptyHint.setWrapStyleWord(true);
             emptyHint.setEditable(false);

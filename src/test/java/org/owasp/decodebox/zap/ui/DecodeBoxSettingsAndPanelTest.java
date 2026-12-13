@@ -33,13 +33,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
@@ -60,13 +62,9 @@ import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
-import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
 import org.owasp.decodebox.zap.sdk.SdkSecurityPolicy;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
-import org.owasp.decodebox.zap.sdk.SdkSourceMode;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTheme;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxThemeMode;
 import org.parosproxy.paros.Constant;
@@ -91,10 +89,10 @@ class DecodeBoxSettingsAndPanelTest {
     }
 
     @Test
-    void shouldNeverReportActiveBeforeLoadAndPreserveRuntimeOnReloadFailure() throws Exception {
+    void shouldReportReadyOnlyAfterLoadAndKeepRuntimeWhenPreferencesChange() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Swing display");
 
-        OperationCatalogue hostedCat =
+        OperationCatalogue bundledCat =
                 new OperationCatalogue(
                         List.of(
                                 new OperationInfo(
@@ -105,7 +103,7 @@ class DecodeBoxSettingsAndPanelTest {
                                         List.of(),
                                         List.of(),
                                         false)));
-        SdkInitResult hostedInit =
+        SdkInitResult bundledInit =
                 new SdkInitResult(
                         new SdkMetadata(
                                 "1.0.0",
@@ -117,116 +115,17 @@ class DecodeBoxSettingsAndPanelTest {
                                 10,
                                 true,
                                 true,
-                                ActiveSdkSourceKind.HOSTED,
-                                SdkSecurityPolicy.DEFAULT_HOSTED_URL,
-                                "a".repeat(64),
-                                false,
-                                "Release-Pinned SHA-256"),
-                        hostedCat);
+                                SdkSecurityPolicy.SDK_SHA256),
+                        bundledCat);
 
+        var starts = new AtomicInteger();
         DecodeBoxParam param = new DecodeBoxParam();
-        final boolean[] failReload = {false};
-        final SdkInitResult[] activeRef = {null};
         DecodeBoxEngine stubEngine =
                 new DecodeBoxEngine() {
                     @Override
                     public CompletableFuture<SdkInitResult> initialize() {
-                        activeRef[0] = hostedInit;
-                        return CompletableFuture.completedFuture(hostedInit);
-                    }
-
-                    @Override
-                    public CompletableFuture<SdkInitResult> reload(
-                            SdkSourceConfig cfg, SdkApprovalHandler handler) {
-                        if (failReload[0]) {
-                            return CompletableFuture.failedFuture(
-                                    new DecodeBoxSdkException(
-                                            DecodeBoxSdkException.UNREACHABLE_URL,
-                                            "Simulated unreachable server"));
-                        }
-                        if (cfg.sourceMode() == SdkSourceMode.SELF_HOSTED) {
-                            SdkInitResult selfHosted =
-                                    new SdkInitResult(
-                                            new SdkMetadata(
-                                                    "1.0.0",
-                                                    "0.2.0",
-                                                    "graaljs-java",
-                                                    2,
-                                                    100,
-                                                    100,
-                                                    10,
-                                                    true,
-                                                    true,
-                                                    ActiveSdkSourceKind.SELF_HOSTED,
-                                                    cfg.selfHostedUrl(),
-                                                    "b".repeat(64),
-                                                    false,
-                                                    "User-Approved SHA-256"),
-                                            new OperationCatalogue(
-                                                    List.of(
-                                                            hostedCat.getOperations().get(0),
-                                                            new OperationInfo(
-                                                                    "to-base64",
-                                                                    "To Base64",
-                                                                    "Data format",
-                                                                    "Encodes Base64",
-                                                                    List.of(),
-                                                                    List.of(),
-                                                                    false))));
-                            activeRef[0] = selfHosted;
-                            return CompletableFuture.completedFuture(selfHosted);
-                        }
-                        SdkInitResult customHosted =
-                                new SdkInitResult(
-                                        new SdkMetadata(
-                                                "1.0.0",
-                                                "0.2.0",
-                                                "graaljs-java",
-                                                1,
-                                                100,
-                                                100,
-                                                10,
-                                                true,
-                                                true,
-                                                ActiveSdkSourceKind.HOSTED,
-                                                cfg.hostedUrl(),
-                                                "a".repeat(64),
-                                                false,
-                                                "Release-Pinned SHA-256"),
-                                        hostedCat);
-                        activeRef[0] = customHosted;
-                        return CompletableFuture.completedFuture(customHosted);
-                    }
-
-                    @Override
-                    public CompletableFuture<SdkInitResult> validateCandidate(
-                            SdkSourceConfig cfg, SdkApprovalHandler handler) {
-                        if (cfg.sourceMode() == SdkSourceMode.HOSTED) {
-                            return CompletableFuture.completedFuture(
-                                    new SdkInitResult(
-                                            new SdkMetadata(
-                                                    "1.0.0",
-                                                    "0.2.0",
-                                                    "graaljs-java",
-                                                    504,
-                                                    100,
-                                                    100,
-                                                    10,
-                                                    true,
-                                                    true,
-                                                    ActiveSdkSourceKind.HOSTED,
-                                                    cfg.hostedUrl(),
-                                                    SdkSecurityPolicy.DEFAULT_HOSTED_SHA256,
-                                                    false,
-                                                    "Release-Pinned SHA-256"),
-                                            hostedCat));
-                        }
-                        return CompletableFuture.completedFuture(hostedInit);
-                    }
-
-                    @Override
-                    public SdkInitResult getActiveInitResult() {
-                        return activeRef[0];
+                        starts.incrementAndGet();
+                        return CompletableFuture.completedFuture(bundledInit);
                     }
 
                     @Override
@@ -274,144 +173,57 @@ class DecodeBoxSettingsAndPanelTest {
                 () -> {
                     DecodeBoxPanel panel = panelRef[0];
                     assertTrue(panel.isSdkReady());
-                    assertEquals("SDK: Hosted", panel.getSdkSourceBadgeLabel().getText());
+                    assertEquals("SDK: Bundled", panel.getSdkSourceBadgeLabel().getText());
                     assertEquals(
                             "1 ops", panel.getOperationSelector().getCountBadgeLabel().getText());
+                    assertFalse(panel.getOperationSelector().isCategoryExpanded("Data format"));
                 });
 
-        // Simulate reload failure -> active HOSTED runtime must remain intact!
-        failReload[0] = true;
-        controller
-                .applyAndReload(
-                        new SdkSourceConfig(
-                                SdkSourceMode.SELF_HOSTED,
-                                SdkSecurityPolicy.DEFAULT_HOSTED_URL,
-                                "http://127.0.0.1:9999/api",
-                                "",
-                                Map.of()),
-                        SdkApprovalHandler.DENY_ALL,
-                        false)
-                .handle((res, err) -> null)
-                .join();
-        SwingUtilities.invokeAndWait(() -> {});
-
-        SwingUtilities.invokeAndWait(
-                () -> {
-                    DecodeBoxPanel panel = panelRef[0];
-                    assertTrue(
-                            panel.isSdkReady(),
-                            "Verified runtime must stay usable on reload failure");
-                    assertEquals("SDK: Hosted", panel.getSdkSourceBadgeLabel().getText());
-                    assertTrue(panel.getSdkStatusLabel().getText().contains("Preserved"));
-                });
-
-        // Shared DecodeBoxOptionsPanel -> verify OWASP Hosted default, validation, reset & save
         OptionsParam optionsParam = new OptionsParam();
         optionsParam.addParamSet(param);
-        DecodeBoxOptionsPanel[] optionsRef = new DecodeBoxOptionsPanel[1];
         SwingUtilities.invokeAndWait(
                 () -> {
-                    DecodeBoxOptionsPanel optionsPanel = new DecodeBoxOptionsPanel(controller);
-                    optionsRef[0] = optionsPanel;
-                    assertEquals("DecodeBox", optionsPanel.getName());
-                    assertEquals("decodebox", optionsPanel.getHelpIndex());
-                    optionsPanel.initParam(optionsParam);
-
-                    DecodeBoxSettingsPanel settings = optionsPanel.getSettingsPanel();
-                    assertEquals(
-                            SdkSecurityPolicy.LOCAL_HOSTING_HINT,
-                            settings.getLocalHostingHintArea().getText());
-
-                    // Verify official OWASP Hosted endpoint displays accurately
-                    assertEquals(
-                            "https://decodebox.owasp.org/api",
-                            settings.getHostedUrlField().getText());
-                    assertEquals(
-                            "Self-hosted (http://127.0.0.1:9999/api)",
-                            settings.getConfiguredSourceField().getText());
-                    assertEquals(
-                            "https://decodebox.owasp.org/api",
-                            settings.getActiveLocationField().getText());
-
-                    // Verify all Explorer categories start collapsed by default and single
-                    // top-right
-                    // Settings button is present with zero Embedded controls
-                    assertFalse(
-                            panelRef[0].getOperationSelector().isCategoryExpanded("Data format"));
-
-                    // Reset to Defaults restores Hosted radio + https://decodebox.owasp.org/api
-                    settings.getHostedUrlField().setText("https://custom.decodebox.corp/api");
-                    settings.getSelfHostedRadio().setSelected(true);
-                    settings.getResetButton().doClick();
-                    assertTrue(settings.getHostedRadio().isSelected());
-                    assertEquals(
-                            "https://decodebox.owasp.org/api",
-                            settings.getHostedUrlField().getText());
-
-                    // Validate / Test Connection against Hosted OWASP URL
-                    settings.getTestButton().doClick();
-                });
-        SwingUtilities.invokeAndWait(() -> {});
-        SwingUtilities.invokeAndWait(
-                () -> {
-                    DecodeBoxOptionsPanel optionsPanel = optionsRef[0];
-                    DecodeBoxSettingsPanel settings = optionsPanel.getSettingsPanel();
-                    assertTrue(
-                            settings.getFeedbackArea().getText().contains("Validated OK"),
-                            "Expected Hosted test validation success, got: "
-                                    + settings.getFeedbackArea().getText());
-
-                    // Reload against Hosted OWASP URL succeeds and reflects official URL
-                    failReload[0] = false;
-                    settings.getReloadButton().doClick();
-                });
-        SwingUtilities.invokeAndWait(() -> {});
-        SwingUtilities.invokeAndWait(
-                () -> {
-                    DecodeBoxOptionsPanel optionsPanel = optionsRef[0];
-                    DecodeBoxSettingsPanel settings = optionsPanel.getSettingsPanel();
-                    assertEquals(SdkSourceMode.HOSTED, param.getSourceMode());
-                    assertEquals("https://decodebox.owasp.org/api", param.getHostedUrl());
-                    assertEquals(
-                            "Hosted (https://decodebox.owasp.org/api)",
-                            settings.getConfiguredSourceField().getText());
-                    assertEquals(
-                            "https://decodebox.owasp.org/api",
-                            settings.getActiveLocationField().getText());
-
-                    // Verify Self-hosted saves cleanly via Options (never Embedded)
-                    settings.getSelfHostedRadio().setSelected(true);
-                    settings.getSelfHostedUrlField().setText("http://127.0.0.1:3000/api");
+                    DecodeBoxOptionsPanel options = new DecodeBoxOptionsPanel(controller);
                     try {
-                        optionsPanel.validateParam(optionsParam);
-                        optionsPanel.saveParam(optionsParam);
+                        assertEquals("DecodeBox", options.getName());
+                        assertEquals("decodebox", options.getHelpIndex());
+                        options.initParam(optionsParam);
+                        DecodeBoxSettingsPanel settings = options.getSettingsPanel();
+                        assertEquals("Ready", settings.getSdkStatusValue().getText());
+                        assertEquals(
+                                SdkSecurityPolicy.SDK_SHA256,
+                                settings.getActiveChecksumField().getText());
+                        assertFalse(settings.getActiveChecksumField().isEditable());
+                        settings.getAutoBakeCheck().setSelected(false);
+                        options.validateParam(optionsParam);
+                        options.saveParam(optionsParam);
+                        controller.onExternalOptionsChanged();
+                        assertFalse(param.isAutoBakeEnabled());
+                        options.reset();
+                        assertTrue(settings.getAutoBakeCheck().isSelected());
+                        assertEquals(1, starts.get());
+                        assertTrue(panelRef[0].isSdkReady());
                     } catch (Exception ex) {
-                        throw new RuntimeException(ex);
+                        throw new AssertionError(ex);
+                    } finally {
+                        options.dispose();
+                        panelRef[0].dispose();
                     }
-                    assertEquals(SdkSourceMode.SELF_HOSTED, param.getSourceMode());
-                    assertEquals("http://127.0.0.1:3000/api", param.getSelfHostedUrl());
-                    assertEquals("https://decodebox.owasp.org/api", param.getHostedUrl());
-                    optionsPanel.dispose();
-                    panelRef[0].dispose();
                 });
     }
 
     @Test
-    void shouldThemeEntireSettingsDialogWithZeroEmbeddedControlsAndReportHostedStatus()
-            throws Exception {
+    void shouldThemeEntireSettingsDialogAndShowReadOnlyBundledStatus() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires display");
 
         DecodeBoxParam param = new DecodeBoxParam();
         param.load(new ZapXmlConfiguration());
         param.setThemeMode(DecodeBoxThemeMode.DARK);
-        param.setSourceMode(SdkSourceMode.HOSTED);
-
-        AtomicReference<CompletableFuture<SdkInitResult>> nextReload = new AtomicReference<>();
         DecodeBoxEngine stubEngine =
                 new DecodeBoxEngine() {
                     @Override
                     public CompletableFuture<SdkInitResult> initialize() {
-                        SdkMetadata hosted =
+                        SdkMetadata bundled =
                                 new SdkMetadata(
                                         "1.0.0",
                                         "0.2.0",
@@ -422,20 +234,9 @@ class DecodeBoxSettingsAndPanelTest {
                                         10,
                                         true,
                                         true,
-                                        ActiveSdkSourceKind.HOSTED,
-                                        SdkSecurityPolicy.DEFAULT_HOSTED_URL,
-                                        SdkSecurityPolicy.DEFAULT_HOSTED_SHA256,
-                                        false,
-                                        "Release-Pinned SHA-256");
+                                        SdkSecurityPolicy.SDK_SHA256);
                         return CompletableFuture.completedFuture(
-                                new SdkInitResult(hosted, new OperationCatalogue(List.of())));
-                    }
-
-                    @Override
-                    public CompletableFuture<SdkInitResult> reload(
-                            SdkSourceConfig config, SdkApprovalHandler approvalHandler) {
-                        CompletableFuture<SdkInitResult> override = nextReload.get();
-                        return override != null ? override : initialize();
+                                new SdkInitResult(bundled, new OperationCatalogue(List.of())));
                     }
 
                     @Override
@@ -477,19 +278,17 @@ class DecodeBoxSettingsAndPanelTest {
                         assertEquals(3, dialog.getIconImages().size());
 
                         DecodeBoxSettingsPanel settings = dialog.getSettingsPanel();
-                        assertTrue(settings.getHostedRadio().isSelected());
-                        assertTrue(
-                                settings.getSelfHostedRadio().isDisplayable()
-                                        || !settings.getSelfHostedRadio().isSelected());
-                        // Confirm NO Embedded/Bundled/LocalFile radio buttons remain anywhere
-                        for (JRadioButton rb : findComponentsOfType(settings, JRadioButton.class)) {
-                            String txt = rb.getText().toLowerCase();
-                            assertFalse(txt.contains("embedded"), "Unexpected radio: " + txt);
-                            assertFalse(txt.contains("bundled"), "Unexpected radio: " + txt);
-                            assertFalse(
-                                    txt.contains("local decodebox"), "Unexpected radio: " + txt);
-                        }
 
+                        assertEquals("Ready", settings.getSdkStatusValue().getText());
+                        assertEquals("Bundled SDK", settings.getTabbedPane().getTitleAt(1));
+                        assertTrue(findComponentsOfType(settings, JRadioButton.class).isEmpty());
+                        assertTrue(
+                                findComponentsOfType(
+                                                (Container)
+                                                        settings.getTabbedPane().getComponentAt(1),
+                                                JTextField.class)
+                                        .stream()
+                                        .noneMatch(JTextField::isEditable));
                         // Verify entire dialog (tabs + inner views) has ZERO white surface bleed in
                         // Dark mode
                         settings.getTabbedPane().setSelectedIndex(1);
@@ -515,32 +314,43 @@ class DecodeBoxSettingsAndPanelTest {
                     }
                 });
 
-        // Simulate failed Hosted check -> must accurately report Unavailable without fallback
-        nextReload.set(
-                CompletableFuture.failedFuture(new DecodeBoxSdkException("Network offline")));
-        try {
-            controller.reloadCurrentConfig(req -> true).join();
-        } catch (Exception ignored) {
-        }
-
-        SwingUtilities.invokeAndWait(
-                () -> {
-                    DecodeBoxSettingsDialog dialog = new DecodeBoxSettingsDialog(null, controller);
-                    try {
-                        DecodeBoxSdkController.RuntimeSnapshot snap =
-                                controller.getRuntimeSnapshot();
-                        assertEquals(DecodeBoxSdkController.Status.ERROR, snap.status());
-                    } finally {
-                        dialog.dispose();
-                    }
-                });
-
         stubEngine.close();
     }
 
     @Test
-    void shouldAutoCheckOnStartupTransitionCheckingToTlsErrorAndSeparateSuggestions()
-            throws Exception {
+    void sdkReferenceShowsLocalExecutionAndResolvedShortcutLabels() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Swing display");
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    var dialog = new DecodeBoxShortcutsDialog(null, DecodeBoxTheme.DARK);
+                    try {
+                        var labels =
+                                findComponentsOfType(dialog, JLabel.class).stream()
+                                        .map(JLabel::getText)
+                                        .toList();
+                        assertTrue(
+                                labels.containsAll(
+                                        List.of(
+                                                "Find an operation",
+                                                "Run operation",
+                                                "Copy output")));
+                        assertTrue(
+                                findComponentsOfType(dialog, JTextArea.class).stream()
+                                        .anyMatch(
+                                                area ->
+                                                        area.getText()
+                                                                        .contains(
+                                                                                "bundled DecodeBox SDK")
+                                                                && area.getText()
+                                                                        .contains("offline")));
+                    } finally {
+                        dialog.dispose();
+                    }
+                });
+    }
+
+    @Test
+    void shouldShowStartupIntegrityFailureAndSeparateSuggestions() throws Exception {
         CompletableFuture<SdkInitResult> pendingStartup = new CompletableFuture<>();
         DecodeBoxEngine controlledEngine =
                 new DecodeBoxEngine() {
@@ -593,9 +403,9 @@ class DecodeBoxSettingsAndPanelTest {
             SwingUtilities.invokeAndWait(
                     () -> {
                         DecodeBoxPanel panel = panelRef[0];
-                        assertEquals("SDK: Checking...", panel.getSdkSourceBadgeLabel().getText());
-                        assertTrue(panel.getSdkHostVersionLabel().getText().contains("Checking"));
-                        assertEquals("Checking SDK...", panel.getStatusStateLabel().getText());
+                        assertEquals("SDK: Bundled", panel.getSdkSourceBadgeLabel().getText());
+                        assertTrue(panel.getSdkVersionLabel().getText().contains("Initializing"));
+                        assertEquals("Initializing SDK...", panel.getStatusStateLabel().getText());
                         assertEquals(
                                 "Suggestions",
                                 panel.getOperationControlBar().getHintsToggleButton().getText());
@@ -609,11 +419,11 @@ class DecodeBoxSettingsAndPanelTest {
                                         .contains("Search operations"));
                     });
 
-            // Simulate strict TLS rejection -> updates automatically without opening Settings
+            // Simulate a corrupt resource -> updates automatically without opening Settings
             pendingStartup.completeExceptionally(
                     new DecodeBoxSdkException(
-                            DecodeBoxSdkException.TLS_ERROR,
-                            "TLS certificate verification failed"));
+                            DecodeBoxSdkException.CHECKSUM_MISMATCH,
+                            "SDK integrity verification failed"));
             SwingUtilities.invokeAndWait(() -> {});
 
             SwingUtilities.invokeAndWait(
@@ -622,8 +432,10 @@ class DecodeBoxSettingsAndPanelTest {
                         assertEquals(
                                 DecodeBoxSdkController.Status.ERROR,
                                 controller.getRuntimeSnapshot().status());
-                        assertEquals("TLS Error", panel.getSdkHostVersionLabel().getText());
-                        assertEquals("TLS Error", panel.getSdkStatusLabel().getText());
+                        assertEquals(
+                                "Trust / Verification Error", panel.getSdkVersionLabel().getText());
+                        assertEquals(
+                                "Trust / Verification Error", panel.getSdkStatusLabel().getText());
                     });
 
             // Verify disabled SECONDARY button also preserves readable contrast in Dark & Light

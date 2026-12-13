@@ -11,6 +11,9 @@
     "bake",
     "detect",
     "autoDecode",
+    "inspect",
+    "identify",
+    "hints",
   ];
   var missing = [];
   for (var i = 0; i < requiredFunctions.length; i++) {
@@ -35,15 +38,6 @@
       "DECODEBOX_MISSING_METHODS: Missing required DecodeBox SDK members: " +
         missing.join(", ")
     );
-  }
-
-  function toInputBytes(javaBytes) {
-    if (javaBytes == null || javaBytes.length === 0) {
-      return new Uint8Array(0);
-    }
-    var bytes = new Uint8Array(javaBytes.length);
-    bytes.set(javaBytes);
-    return bytes;
   }
 
   function settleWith(fn, callback) {
@@ -94,59 +88,37 @@
       }, callback);
     },
 
-    executeOperation: function (opId, javaBytes, argsJson, callback) {
+    executeOperation: function (opId, input, argsJson, callback) {
       var args = argsJson ? JSON.parse(String(argsJson)) : undefined;
-      var input = toInputBytes(javaBytes);
       settleWith(function () {
         return globalThis.DecodeBox.executeOperation(String(opId), input, args);
       }, callback);
     },
 
-    bake: function (javaBytes, stepsJson, callback) {
+    bake: function (input, stepsJson, callback) {
       var steps = stepsJson ? JSON.parse(String(stepsJson)) : [];
-      var input = toInputBytes(javaBytes);
       settleWith(function () {
         return globalThis.DecodeBox.bake(input, steps);
       }, callback);
     },
 
-    detect: function (javaBytes, callback) {
-      var input = toInputBytes(javaBytes);
+    detect: function (input, callback) {
       settleWith(function () {
         return globalThis.DecodeBox.detect(input);
       }, callback);
     },
 
-    autoDecode: function (javaBytes, callback) {
-      var input = toInputBytes(javaBytes);
+    autoDecode: function (input, callback) {
       settleWith(function () {
         return globalThis.DecodeBox.autoDecode(input);
       }, callback);
     },
 
-    inspect: function (javaBytes, optionsJson, callback) {
+    inspect: function (input, optionsJson, callback) {
       var opts = optionsJson ? JSON.parse(String(optionsJson)) : {};
-      var input = toInputBytes(javaBytes);
       settleWith(function () {
-        var inspectPromise =
-          typeof globalThis.DecodeBox.inspect === "function"
-            ? globalThis.DecodeBox.inspect(input, opts)
-            : globalThis.DecodeBox.autoDecode(input, opts.decode).then(function (root) {
-                if (typeof globalThis.DecodeBox.analyse === "function") {
-                  return globalThis.DecodeBox.analyse(input, opts.analyse).then(function (analysis) {
-                    return { root: root, analysis: analysis };
-                  });
-                }
-                return { root: root, analysis: null };
-              });
-
-        return inspectPromise.then(function (insp) {
-          var idPromise =
-            typeof globalThis.DecodeBox.identify === "function"
-              ? globalThis.DecodeBox.identify(input)
-              : Promise.resolve(null);
-
-          return idPromise.then(function (identification) {
+        return globalThis.DecodeBox.inspect(input, opts).then(function (insp) {
+          return globalThis.DecodeBox.identify(input).then(function (identification) {
             return {
               root: insp ? insp.root : null,
               analysis: insp ? insp.analysis : null,
@@ -158,19 +130,9 @@
       }, callback);
     },
 
-    hints: function (javaBytes, optionsJson, callback) {
+    hints: function (input, optionsJson, callback) {
       var opts = optionsJson ? JSON.parse(String(optionsJson)) : {};
-      var input = toInputBytes(javaBytes);
       settleWith(function () {
-        if (typeof globalThis.DecodeBox.hints !== "function") {
-          return {
-            flags: [],
-            hints: [],
-            layers: 0,
-            truncated: false,
-            durationMs: 0,
-          };
-        }
         return globalThis.DecodeBox.hints(input, opts);
       }, callback);
     },

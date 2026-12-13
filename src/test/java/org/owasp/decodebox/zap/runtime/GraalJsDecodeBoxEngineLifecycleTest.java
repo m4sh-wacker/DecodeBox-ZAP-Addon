@@ -40,20 +40,13 @@ import org.junit.jupiter.api.Test;
 import org.owasp.decodebox.zap.model.BakeResultInfo;
 import org.owasp.decodebox.zap.model.JsonCodec;
 import org.owasp.decodebox.zap.model.SdkInitResult;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
-import org.owasp.decodebox.zap.sdk.SdkBundle;
-import org.owasp.decodebox.zap.sdk.SdkSource;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
 
 class GraalJsDecodeBoxEngineLifecycleTest {
 
     @Test
     void shouldSerializeEngineAccessOnSingleThreadAndCloseEngineOnUnload() {
         FakeInvocableEngine fakeEngine = new FakeInvocableEngine();
-        SdkSource stubSource = offlineStubSource();
-        try (GraalJsDecodeBoxEngine engine =
-                new GraalJsDecodeBoxEngine(
-                        () -> fakeEngine, SdkSourceConfig::defaults, null, cfg -> stubSource)) {
+        try (GraalJsDecodeBoxEngine engine = new GraalJsDecodeBoxEngine(() -> fakeEngine)) {
             SdkInitResult init = engine.initialize().join();
             assertEquals("1.0.0", init.metadata().getApiVersion());
             assertEquals(1, init.catalogue().size());
@@ -139,14 +132,11 @@ class GraalJsDecodeBoxEngineLifecycleTest {
                                 "operations",
                                 List.of()));
 
-        SdkSource stubSource = offlineStubSource();
         for (int i = 0; i < unhealthyPayloads.size(); i++) {
             Map<String, Object> badData = unhealthyPayloads.get(i);
             FakeInvocableEngine fakeEngine = new FakeInvocableEngine();
             fakeEngine.customInitPayload = Map.of("ok", true, "data", badData);
-            GraalJsDecodeBoxEngine engine =
-                    new GraalJsDecodeBoxEngine(
-                            () -> fakeEngine, SdkSourceConfig::defaults, null, cfg -> stubSource);
+            GraalJsDecodeBoxEngine engine = new GraalJsDecodeBoxEngine(() -> fakeEngine);
             try {
                 CompletionException ex =
                         assertThrows(CompletionException.class, () -> engine.initialize().join());
@@ -158,35 +148,11 @@ class GraalJsDecodeBoxEngineLifecycleTest {
                                 ? DecodeBoxSdkException.INCOMPATIBLE_API_VERSION
                                 : DecodeBoxSdkException.API_HEALTH_FAILED;
                 assertEquals(expectedCode, sdkEx.getErrorCode());
+                assertTrue(fakeEngine.closed.get(), "Unhealthy engines must be closed immediately");
             } finally {
                 engine.close();
             }
         }
-    }
-
-    private static SdkSource offlineStubSource() {
-        return new SdkSource() {
-            @Override
-            public ActiveSdkSourceKind getKind() {
-                return ActiveSdkSourceKind.HOSTED;
-            }
-
-            @Override
-            public String getLocationDisplay() {
-                return "https://decodebox.owasp.org/api";
-            }
-
-            @Override
-            public SdkBundle load(SdkLoadRequest request) {
-                return new SdkBundle(
-                        ActiveSdkSourceKind.HOSTED,
-                        "https://decodebox.owasp.org/api",
-                        "globalThis.DecodeBox = {};",
-                        "0".repeat(64),
-                        false,
-                        "Test Stub");
-            }
-        };
     }
 
     private static final class FakeInvocableEngine extends AbstractScriptEngine

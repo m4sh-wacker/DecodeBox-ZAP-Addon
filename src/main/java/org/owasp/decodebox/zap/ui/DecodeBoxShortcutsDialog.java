@@ -95,11 +95,11 @@ public class DecodeBoxShortcutsDialog extends JDialog {
         body.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
         String[][] rows = {
-            {"Ctrl+K", DecodeBoxMessages.get("decodebox.watermark.shortcut.find")},
-            {"Ctrl+Enter", DecodeBoxMessages.get("decodebox.watermark.shortcut.run")},
+            {"Ctrl+K", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.find")},
+            {"Ctrl+Enter", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.run")},
             {"Ctrl+B", DecodeBoxMessages.get("decodebox.header.toggleExplorer")},
             {"Alt+1 / Alt+2 / Alt+3", "Switch Explorer / Suggestions / Detection Tree"},
-            {"Alt+C", DecodeBoxMessages.get("decodebox.watermark.shortcut.copy")},
+            {"Alt+C", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.copy")},
             {"Ctrl+Z / Ctrl+Y", "Undo / Redo inside Recipe Workspace"}
         };
 

@@ -62,7 +62,6 @@ import org.owasp.decodebox.zap.model.SavedRecipeInfo;
 import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.parosproxy.paros.Constant;
@@ -141,12 +140,7 @@ class WorkspaceRedesignAndSdkParityTest {
                                                 2048,
                                                 128,
                                                 true,
-                                                true,
-                                                ActiveSdkSourceKind.SELF_HOSTED,
-                                                "http://127.0.0.1:9999/api",
-                                                "0".repeat(64),
-                                                false,
-                                                "Approved Self-hosted"),
+                                                true),
                                         customCatalogue));
                     }
 

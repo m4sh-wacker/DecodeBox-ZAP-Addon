@@ -28,31 +28,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.net.Authenticator;
-import java.net.CookieHandler;
-import java.net.ProxySelector;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpHeaders;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLParameters;
-import javax.net.ssl.SSLSession;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
@@ -80,17 +64,8 @@ import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.model.TerminusInfo;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
-import org.owasp.decodebox.zap.sdk.HostedSdkSource;
-import org.owasp.decodebox.zap.sdk.HostedSdkSourceTestAccess;
-import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
-import org.owasp.decodebox.zap.sdk.SdkBundle;
-import org.owasp.decodebox.zap.sdk.SdkCacheStore;
-import org.owasp.decodebox.zap.sdk.SdkSecurityPolicy;
-import org.owasp.decodebox.zap.sdk.SdkSource;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
 import org.owasp.decodebox.zap.ui.DecodeBoxPanel;
 import org.owasp.decodebox.zap.ui.DetectionPanel;
 import org.owasp.decodebox.zap.ui.OperationControlBarPanel;
@@ -98,7 +73,7 @@ import org.owasp.decodebox.zap.ui.OperationSelectorPanel;
 import org.parosproxy.paros.Constant;
 import org.zaproxy.zap.utils.ZapXmlConfiguration;
 
-class HostedSdkAndDetectionParityTest {
+class BundledSdkAndDetectionParityTest {
 
     @BeforeAll
     static void setupZapHome(@TempDir Path tempZapHome) {
@@ -112,193 +87,6 @@ class HostedSdkAndDetectionParityTest {
     @AfterAll
     static void shutdownLogs() {
         LogManager.shutdown();
-    }
-
-    @Test
-    void shouldNeverPackageBundledDecodeBoxJsResourceInsideClasspath() {
-        assertNull(
-                ExtensionDecodeBox.class.getResource("/decodebox/decodebox.js"),
-                "Bundled decodebox.js must not exist inside resources or compiled classpath");
-    }
-
-    @Test
-    void shouldDownloadAndVerifyLiveOfficialHostedSdkFromOwasp(@TempDir Path tempDir)
-            throws Exception {
-        boolean runLive =
-                Boolean.getBoolean("decodebox.liveTests")
-                        || "true".equalsIgnoreCase(System.getenv("DECODEBOX_LIVE_TESTS"));
-        HostedSdkSource hosted;
-        if (runLive) {
-            hosted = new HostedSdkSource(SdkSecurityPolicy.DEFAULT_HOSTED_URL);
-        } else {
-            byte[] simulatedSdkBytes =
-                    ("/* DecodeBox */ globalThis.DecodeBox = { apiVersion: '1.0.0' }; /* "
-                                    + "x".repeat(520_000)
-                                    + " */")
-                            .getBytes(StandardCharsets.UTF_8);
-            String simulatedPin = SdkSecurityPolicy.sha256Hex(simulatedSdkBytes);
-            hosted =
-                    HostedSdkSourceTestAccess.withClient(
-                            SdkSecurityPolicy.DEFAULT_HOSTED_URL,
-                            deterministicHostedHttpClient(simulatedSdkBytes),
-                            simulatedPin);
-        }
-        SdkCacheStore cacheStore = new SdkCacheStore(tempDir.resolve("live-cache"));
-        SdkSourceConfig defaults = SdkSourceConfig.defaults();
-
-        SdkBundle bundle =
-                hosted.load(
-                        new SdkSource.SdkLoadRequest(
-                                defaults, req -> true, null, null, cacheStore, true));
-        assertEquals(ActiveSdkSourceKind.HOSTED, bundle.sourceKind());
-        assertEquals("https://decodebox.owasp.org/api", bundle.location());
-        assertTrue(bundle.jsSource().length() > 500_000);
-        assertTrue(bundle.jsSource().contains("DecodeBox"));
-        assertEquals(64, bundle.sha256().length());
-
-        // Verified cache hit when ETag/304 or validated cache is reused cleanly
-        SdkBundle second =
-                hosted.load(
-                        new SdkSource.SdkLoadRequest(
-                                defaults.withApprovedChecksum(
-                                        "url:" + SdkSecurityPolicy.DEFAULT_HOSTED_URL,
-                                        bundle.sha256()),
-                                SdkApprovalHandler.DENY_ALL,
-                                null,
-                                null,
-                                cacheStore,
-                                false));
-        assertEquals(bundle.sha256(), second.sha256());
-        assertEquals(ActiveSdkSourceKind.HOSTED, second.sourceKind());
-    }
-
-    private static HttpClient deterministicHostedHttpClient(byte[] payloadBytes) {
-        return new HttpClient() {
-            @Override
-            public Optional<CookieHandler> cookieHandler() {
-                return Optional.empty();
-            }
-
-            @Override
-            public Optional<Duration> connectTimeout() {
-                return Optional.of(SdkSecurityPolicy.CONNECT_TIMEOUT);
-            }
-
-            @Override
-            public Redirect followRedirects() {
-                return Redirect.NEVER;
-            }
-
-            @Override
-            public Optional<ProxySelector> proxy() {
-                return Optional.empty();
-            }
-
-            @Override
-            public SSLContext sslContext() {
-                try {
-                    return SSLContext.getDefault();
-                } catch (Exception ex) {
-                    throw new IllegalStateException(ex);
-                }
-            }
-
-            @Override
-            public SSLParameters sslParameters() {
-                return new SSLParameters();
-            }
-
-            @Override
-            public Optional<Authenticator> authenticator() {
-                return Optional.empty();
-            }
-
-            @Override
-            public Version version() {
-                return Version.HTTP_1_1;
-            }
-
-            @Override
-            public Optional<Executor> executor() {
-                return Optional.empty();
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public <T> HttpResponse<T> send(
-                    HttpRequest request, HttpResponse.BodyHandler<T> handler) {
-                boolean isConditional =
-                        "\"deterministic-v1\""
-                                .equals(request.headers().firstValue("If-None-Match").orElse(""));
-                int status = isConditional ? 304 : 200;
-                Map<String, List<String>> hdrs =
-                        isConditional
-                                ? Map.of("ETag", List.of("\"deterministic-v1\""))
-                                : Map.of(
-                                        "Content-Type",
-                                        List.of("application/javascript; charset=utf-8"),
-                                        "ETag",
-                                        List.of("\"deterministic-v1\""));
-                byte[] body = isConditional ? new byte[0] : payloadBytes;
-                HttpHeaders responseHeaders = HttpHeaders.of(hdrs, (k, v) -> true);
-                return (HttpResponse<T>)
-                        new HttpResponse<InputStream>() {
-                            @Override
-                            public int statusCode() {
-                                return status;
-                            }
-
-                            @Override
-                            public HttpRequest request() {
-                                return request;
-                            }
-
-                            @Override
-                            public Optional<HttpResponse<InputStream>> previousResponse() {
-                                return Optional.empty();
-                            }
-
-                            @Override
-                            public HttpHeaders headers() {
-                                return responseHeaders;
-                            }
-
-                            @Override
-                            public InputStream body() {
-                                return new ByteArrayInputStream(body);
-                            }
-
-                            @Override
-                            public Optional<SSLSession> sslSession() {
-                                return Optional.empty();
-                            }
-
-                            @Override
-                            public URI uri() {
-                                return request.uri();
-                            }
-
-                            @Override
-                            public Version version() {
-                                return Version.HTTP_1_1;
-                            }
-                        };
-            }
-
-            @Override
-            public <T> CompletableFuture<HttpResponse<T>> sendAsync(
-                    HttpRequest request, HttpResponse.BodyHandler<T> handler) {
-                return CompletableFuture.completedFuture(send(request, handler));
-            }
-
-            @Override
-            public <T> CompletableFuture<HttpResponse<T>> sendAsync(
-                    HttpRequest request,
-                    HttpResponse.BodyHandler<T> handler,
-                    HttpResponse.PushPromiseHandler<T> pushPromiseHandler) {
-                return sendAsync(request, handler);
-            }
-        };
     }
 
     @Test
@@ -343,16 +131,10 @@ class HostedSdkAndDetectionParityTest {
                         if (failInit.get()) {
                             return CompletableFuture.failedFuture(
                                     new DecodeBoxSdkException(
-                                            DecodeBoxSdkException.UNREACHABLE_URL,
-                                            "Connection refused to https://decodebox.owasp.org/api"));
+                                            DecodeBoxSdkException.INVALID_JS_BUNDLE,
+                                            "SDK resource missing"));
                         }
-                        return CompletableFuture.completedFuture(hostedReadyResult(cat));
-                    }
-
-                    @Override
-                    public CompletableFuture<SdkInitResult> reload(
-                            SdkSourceConfig config, SdkApprovalHandler approvalHandler) {
-                        return initialize();
+                        return CompletableFuture.completedFuture(bundledReadyResult(cat));
                     }
 
                     @Override
@@ -415,9 +197,9 @@ class HostedSdkAndDetectionParityTest {
                 () -> {
                     DecodeBoxPanel panel = panelRef[0];
                     assertFalse(panel.isSdkReady());
-                    // Hosted failure must preserve input and show Retry without Embedded fallback.
+                    // Initialization failure must preserve input and show Retry.
                     assertEquals("SGVsbG8gd29ybGQ=", panel.getInputArea().getText());
-                    assertEquals("SDK: None", panel.getSdkSourceBadgeLabel().getText());
+                    assertEquals("SDK Error", panel.getSdkSourceBadgeLabel().getText());
 
                     // Three-column workbench uses OperationControlBarPanel without a left rail
                     assertFalse(
@@ -432,9 +214,6 @@ class HostedSdkAndDetectionParityTest {
                                         ? ""
                                         : btn.getToolTipText().toLowerCase();
                         assertFalse(
-                                text.contains("embedded") || text.contains("bundled"),
-                                "Must have no Embedded button: " + text);
-                        assertFalse(
                                 text.contains("back to workspace"),
                                 "Must have no Back to Workspace navigation button");
                         if (tip.contains("settings") || text.contains("settings")) {
@@ -445,10 +224,10 @@ class HostedSdkAndDetectionParityTest {
                     assertNotNull(panel.getSettingsButton());
                     assertTrue(
                             hasVisibleButtonText(panel, "Retry"),
-                            "Retry button must be visible when Hosted SDK fails");
+                            "Retry button must be visible when SDK initialization fails");
                 });
 
-        // Recover via Hosted Retry -> preserves input, loads catalogue collapsed, previews
+        // Recover via Retry -> preserves input, loads catalogue collapsed, previews
         // Detection
         failInit.set(false);
         SwingUtilities.invokeAndWait(() -> clickButtonByText(panelRef[0], "Retry"));
@@ -459,14 +238,12 @@ class HostedSdkAndDetectionParityTest {
                 () -> {
                     DecodeBoxPanel panel = panelRef[0];
                     assertEquals("SGVsbG8gd29ybGQ=", panel.getInputArea().getText());
-                    assertEquals("SDK: Hosted", panel.getSdkSourceBadgeLabel().getText());
+                    assertEquals("SDK: Bundled", panel.getSdkSourceBadgeLabel().getText());
                     assertTrue(
-                            panel.getSdkHostVersionLabel()
-                                    .getText()
-                                    .contains("decodebox.owasp.org"),
-                            "Header SDK indicator must display real hostname");
+                            panel.getSdkVersionLabel().getText().contains("0.2.0"),
+                            "Header SDK indicator must display engine version");
                     assertTrue(
-                            panel.getSdkHostVersionLabel().getText().contains("3 ops"),
+                            panel.getSdkVersionLabel().getText().contains("3 ops"),
                             "Header SDK indicator must display dynamic operation count");
                     assertFalse(hasVisibleButtonText(panel, "Retry"));
 
@@ -674,7 +451,7 @@ class HostedSdkAndDetectionParityTest {
                 });
     }
 
-    private static SdkInitResult hostedReadyResult(OperationCatalogue cat) {
+    private static SdkInitResult bundledReadyResult(OperationCatalogue cat) {
         return new SdkInitResult(
                 new SdkMetadata(
                         "1.0.0",
@@ -685,12 +462,7 @@ class HostedSdkAndDetectionParityTest {
                         1024 * 1024,
                         64,
                         true,
-                        true,
-                        ActiveSdkSourceKind.HOSTED,
-                        SdkSecurityPolicy.DEFAULT_HOSTED_URL,
-                        SdkSecurityPolicy.DEFAULT_HOSTED_SHA256,
-                        false,
-                        "Release-Pinned SHA-256"),
+                        true),
                 cat);
     }
 

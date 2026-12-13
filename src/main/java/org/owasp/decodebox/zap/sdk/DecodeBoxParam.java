@@ -22,8 +22,6 @@ package org.owasp.decodebox.zap.sdk;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +36,8 @@ import org.owasp.decodebox.zap.ui.theme.DecodeBoxThemeMode;
 import org.zaproxy.zap.common.VersionedAbstractParam;
 
 /**
- * Persistent configuration parameters for DecodeBox SDK sources, appearance, editor preferences,
- * and live workbench behavior stored via ZAP's native {@code OptionsParam} ({@code config.xml}).
+ * Persistent configuration parameters for DecodeBox appearance, editor preferences, and live
+ * workbench behavior stored via ZAP's native {@code OptionsParam} ({@code config.xml}).
  */
 public class DecodeBoxParam extends VersionedAbstractParam {
 
@@ -47,15 +45,6 @@ public class DecodeBoxParam extends VersionedAbstractParam {
 
     private static final String PARAM_BASE_KEY = "decodebox";
     private static final String CONFIG_VERSION_KEY = PARAM_BASE_KEY + VERSION_ATTRIBUTE;
-
-    private static final String SOURCE_MODE_KEY = PARAM_BASE_KEY + ".sdk.sourceMode";
-    private static final String HOSTED_URL_KEY = PARAM_BASE_KEY + ".sdk.hostedUrl";
-    private static final String SELF_HOSTED_URL_KEY = PARAM_BASE_KEY + ".sdk.selfHostedUrl";
-    private static final String LEGACY_EMBEDDED_OPTION_KEY = PARAM_BASE_KEY + ".sdk.embeddedOption";
-    private static final String LEGACY_LOCAL_FILE_PATH_KEY = PARAM_BASE_KEY + ".sdk.localFilePath";
-    private static final String PINNED_CHECKSUM_KEY = PARAM_BASE_KEY + ".sdk.pinnedChecksum";
-    private static final String APPROVED_CHECKSUMS_KEY =
-            PARAM_BASE_KEY + ".sdk.approvedChecksumsB64";
 
     private static final String THEME_MODE_KEY = PARAM_BASE_KEY + ".ui.themeMode";
     private static final String EDITOR_FONT_SIZE_KEY = PARAM_BASE_KEY + ".ui.editorFontSize";
@@ -78,15 +67,6 @@ public class DecodeBoxParam extends VersionedAbstractParam {
     public static final int MAX_SAVED_RECIPES = 100;
 
     private static final int CURRENT_CONFIG_VERSION = 3;
-
-    /** Legacy personal hosted endpoint migrated silently when upgrading v1/unversioned configs. */
-    private static final String LEGACY_DEFAULT_HOSTED_URL = "https://decodebox.m4sh.ir/api";
-
-    private SdkSourceMode sourceMode = SdkSourceMode.HOSTED;
-    private String hostedUrl = SdkSecurityPolicy.DEFAULT_HOSTED_URL;
-    private String selfHostedUrl = SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL;
-    private String pinnedChecksum = "";
-    private Map<String, String> approvedChecksums = new LinkedHashMap<>();
 
     private DecodeBoxThemeMode themeMode = DecodeBoxThemeMode.FOLLOW_ZAP;
     private boolean autoBakeEnabled = DecodeBoxUiPreferences.defaults().autoBakeEnabled();
@@ -116,36 +96,11 @@ public class DecodeBoxParam extends VersionedAbstractParam {
 
     @Override
     protected void updateConfigsImpl(int fileVersion) {
-        if (fileVersion != NO_CONFIG_VERSION && fileVersion >= CURRENT_CONFIG_VERSION) {
-            return;
-        }
-        String storedHostedUrl = getString(HOSTED_URL_KEY, null);
-        if (storedHostedUrl != null
-                && LEGACY_DEFAULT_HOSTED_URL.equalsIgnoreCase(storedHostedUrl.trim())) {
-            writeProperty(HOSTED_URL_KEY, SdkSecurityPolicy.DEFAULT_HOSTED_URL);
-        }
-        // Migrate removed Embedded/Local-file SDK selections safely to official Hosted SDK.
-        String storedMode = getString(SOURCE_MODE_KEY, null);
-        if (storedMode != null && "EMBEDDED".equalsIgnoreCase(storedMode.trim())) {
-            writeProperty(SOURCE_MODE_KEY, SdkSourceMode.HOSTED.name());
-        }
-        FileConfiguration cfg = getConfig();
-        if (cfg != null) {
-            cfg.clearProperty(LEGACY_EMBEDDED_OPTION_KEY);
-            cfg.clearProperty(LEGACY_LOCAL_FILE_PATH_KEY);
-        }
+        // Legacy decodebox.sdk.* keys are deliberately ignored, including URLs and approvals.
     }
 
     @Override
     protected void parseImpl() {
-        sourceMode =
-                SdkSourceMode.fromConfigValue(
-                        getString(SOURCE_MODE_KEY, SdkSourceMode.HOSTED.name()));
-        hostedUrl = getString(HOSTED_URL_KEY, SdkSecurityPolicy.DEFAULT_HOSTED_URL);
-        selfHostedUrl = getString(SELF_HOSTED_URL_KEY, SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL);
-        pinnedChecksum = getString(PINNED_CHECKSUM_KEY, "");
-        approvedChecksums = decodeApprovedMap(getString(APPROVED_CHECKSUMS_KEY, ""));
-
         themeMode =
                 DecodeBoxThemeMode.fromConfigValue(
                         getString(THEME_MODE_KEY, DecodeBoxThemeMode.FOLLOW_ZAP.name()));
@@ -169,11 +124,6 @@ public class DecodeBoxParam extends VersionedAbstractParam {
         recipePanelOpen = getBoolean(RECIPE_OPEN_KEY, true);
     }
 
-    public synchronized SdkSourceConfig toSnapshot() {
-        return new SdkSourceConfig(
-                sourceMode, hostedUrl, selfHostedUrl, pinnedChecksum, approvedChecksums);
-    }
-
     public synchronized DecodeBoxUiPreferences toUiPreferencesSnapshot() {
         return new DecodeBoxUiPreferences(
                 themeMode,
@@ -184,17 +134,6 @@ public class DecodeBoxParam extends VersionedAbstractParam {
                 inputWordWrap,
                 outputWordWrap,
                 defaultDecodeDepth);
-    }
-
-    public synchronized void applyFrom(SdkSourceConfig config) {
-        if (config == null) {
-            return;
-        }
-        setSourceMode(config.sourceMode());
-        setHostedUrl(config.hostedUrl());
-        setSelfHostedUrl(config.selfHostedUrl());
-        setPinnedChecksum(config.pinnedChecksum());
-        setApprovedChecksums(config.approvedChecksums());
     }
 
     public synchronized void applyUiPreferences(DecodeBoxUiPreferences prefs) {
@@ -211,17 +150,7 @@ public class DecodeBoxParam extends VersionedAbstractParam {
         setDefaultDecodeDepth(prefs.defaultDecodeDepth());
     }
 
-    public synchronized void recordApproval(String approvalKey, String sha256) {
-        if (approvalKey == null || approvalKey.isBlank() || sha256 == null || sha256.isBlank()) {
-            return;
-        }
-        Map<String, String> next = new LinkedHashMap<>(approvedChecksums);
-        next.put(approvalKey, sha256);
-        setApprovedChecksums(next);
-    }
-
     public synchronized void resetToDefaults() {
-        applyFrom(SdkSourceConfig.defaults());
         applyUiPreferences(DecodeBoxUiPreferences.defaults());
     }
 
@@ -237,60 +166,6 @@ public class DecodeBoxParam extends VersionedAbstractParam {
             LOGGER.error("Failed to save DecodeBox settings to ZAP configuration", ex);
             return false;
         }
-    }
-
-    public synchronized SdkSourceMode getSourceMode() {
-        return sourceMode;
-    }
-
-    public synchronized void setSourceMode(SdkSourceMode sourceMode) {
-        this.sourceMode = sourceMode == null ? SdkSourceMode.HOSTED : sourceMode;
-        writeProperty(SOURCE_MODE_KEY, this.sourceMode.name());
-    }
-
-    public synchronized String getHostedUrl() {
-        return hostedUrl;
-    }
-
-    public synchronized void setHostedUrl(String hostedUrl) {
-        this.hostedUrl =
-                hostedUrl == null || hostedUrl.isBlank()
-                        ? SdkSecurityPolicy.DEFAULT_HOSTED_URL
-                        : hostedUrl.trim();
-        writeProperty(HOSTED_URL_KEY, this.hostedUrl);
-    }
-
-    public synchronized String getSelfHostedUrl() {
-        return selfHostedUrl;
-    }
-
-    public synchronized void setSelfHostedUrl(String selfHostedUrl) {
-        this.selfHostedUrl =
-                selfHostedUrl == null || selfHostedUrl.isBlank()
-                        ? SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL
-                        : selfHostedUrl.trim();
-        writeProperty(SELF_HOSTED_URL_KEY, this.selfHostedUrl);
-    }
-
-    public synchronized String getPinnedChecksum() {
-        return pinnedChecksum;
-    }
-
-    public synchronized void setPinnedChecksum(String pinnedChecksum) {
-        this.pinnedChecksum = pinnedChecksum == null ? "" : pinnedChecksum.trim();
-        writeProperty(PINNED_CHECKSUM_KEY, this.pinnedChecksum);
-    }
-
-    public synchronized Map<String, String> getApprovedChecksums() {
-        return Collections.unmodifiableMap(new LinkedHashMap<>(approvedChecksums));
-    }
-
-    public synchronized void setApprovedChecksums(Map<String, String> approvedChecksums) {
-        this.approvedChecksums =
-                approvedChecksums == null
-                        ? new LinkedHashMap<>()
-                        : new LinkedHashMap<>(approvedChecksums);
-        writeProperty(APPROVED_CHECKSUMS_KEY, encodeApprovedMap(this.approvedChecksums));
     }
 
     public synchronized DecodeBoxThemeMode getThemeMode() {
@@ -567,36 +442,5 @@ public class DecodeBoxParam extends VersionedAbstractParam {
         return Math.max(
                 DecodeBoxUiPreferences.MIN_DECODE_DEPTH,
                 Math.min(DecodeBoxUiPreferences.MAX_DECODE_DEPTH, raw));
-    }
-
-    private static String encodeApprovedMap(Map<String, String> map) {
-        if (map == null || map.isEmpty()) {
-            return "";
-        }
-        String json = JsonCodec.stringify(map);
-        return Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(json.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static Map<String, String> decodeApprovedMap(String b64) {
-        if (b64 == null || b64.isBlank()) {
-            return new LinkedHashMap<>();
-        }
-        try {
-            byte[] bytes = Base64.getUrlDecoder().decode(b64.trim());
-            String json = new String(bytes, StandardCharsets.UTF_8);
-            Map<String, Object> raw = JsonCodec.parseObject(json);
-            Map<String, String> out = new LinkedHashMap<>();
-            for (Map.Entry<String, Object> entry : raw.entrySet()) {
-                if (entry.getValue() instanceof String s && !s.isBlank()) {
-                    out.put(entry.getKey(), s);
-                }
-            }
-            return out;
-        } catch (Exception ex) {
-            LOGGER.warn("Ignoring malformed DecodeBox approved checksums configuration", ex);
-            return new LinkedHashMap<>();
-        }
     }
 }

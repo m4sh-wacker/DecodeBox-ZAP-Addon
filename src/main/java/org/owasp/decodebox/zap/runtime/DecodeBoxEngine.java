@@ -29,28 +29,11 @@ import org.owasp.decodebox.zap.model.DetectionLayer;
 import org.owasp.decodebox.zap.model.InspectResultInfo;
 import org.owasp.decodebox.zap.model.RecipeStepInfo;
 import org.owasp.decodebox.zap.model.SdkInitResult;
-import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
 
 /** Asynchronous interface to the DecodeBox JavaScript SDK executing in GraalJS. */
 public interface DecodeBoxEngine extends AutoCloseable {
 
     CompletableFuture<SdkInitResult> initialize();
-
-    default CompletableFuture<SdkInitResult> reload(
-            SdkSourceConfig config, SdkApprovalHandler approvalHandler) {
-        return initialize();
-    }
-
-    default CompletableFuture<SdkInitResult> validateCandidate(
-            SdkSourceConfig config, SdkApprovalHandler approvalHandler) {
-        return CompletableFuture.failedFuture(
-                new DecodeBoxSdkException("Candidate validation is not supported."));
-    }
-
-    default SdkInitResult getActiveInitResult() {
-        return null;
-    }
 
     CompletableFuture<BakeResultInfo> executeOperation(
             String operationId, byte[] inputBytes, Map<String, Object> args);

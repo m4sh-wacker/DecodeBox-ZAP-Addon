@@ -1,0 +1,2 @@
+# Preserve the exact bytes covered by the SDK SHA-256 pin.
+/src/main/resources/decodebox/decodebox.js binary

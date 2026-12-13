@@ -32,7 +32,6 @@ import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.owasp.decodebox.zap.ui.DecodeBoxOptionsPanel;
 import org.owasp.decodebox.zap.ui.DecodeBoxPanel;
-import org.owasp.decodebox.zap.ui.SwingSdkApprovalHandler;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxIcons;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTheme;
 import org.parosproxy.paros.extension.Extension;
@@ -103,7 +102,7 @@ public class ExtensionDecodeBox extends ExtensionAdaptor implements OptionsChang
         extensionHook.addOptionsChangedListener(this);
 
         if (hasView()) {
-            sdkEngine = new GraalJsDecodeBoxEngine(decodeBoxParam::toSnapshot);
+            sdkEngine = new GraalJsDecodeBoxEngine();
             sdkController = new DecodeBoxSdkController(decodeBoxParam, sdkEngine);
             decodeBoxPanel =
                     new DecodeBoxPanel(
@@ -136,7 +135,7 @@ public class ExtensionDecodeBox extends ExtensionAdaptor implements OptionsChang
     @Override
     public void optionsChanged(OptionsParam optionsParam) {
         if (sdkController != null) {
-            sdkController.onExternalOptionsChanged(new SwingSdkApprovalHandler(decodeBoxPanel));
+            sdkController.onExternalOptionsChanged();
         }
     }
 

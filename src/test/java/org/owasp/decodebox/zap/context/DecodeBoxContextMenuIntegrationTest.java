@@ -65,11 +65,8 @@ import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.model.TerminusInfo;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
-import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
 import org.owasp.decodebox.zap.ui.DecodeBoxPanel;
 import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.extension.ExtensionHook;
@@ -485,7 +482,7 @@ class DecodeBoxContextMenuIntegrationTest {
             if (failSdk.get()) {
                 return CompletableFuture.failedFuture(
                         new DecodeBoxSdkException(
-                                DecodeBoxSdkException.UNREACHABLE_URL, "Offline"));
+                                DecodeBoxSdkException.GRAALJS_INIT_FAILED, "GraalJS unavailable"));
             }
             return CompletableFuture.completedFuture(
                     new SdkInitResult(
@@ -498,19 +495,8 @@ class DecodeBoxContextMenuIntegrationTest {
                                     1024,
                                     64,
                                     false,
-                                    false,
-                                    ActiveSdkSourceKind.HOSTED,
-                                    "https://decodebox.owasp.org/api",
-                                    "abc",
-                                    false,
-                                    "Release-Pinned SHA-256"),
+                                    false),
                             catalogue));
-        }
-
-        @Override
-        public CompletableFuture<SdkInitResult> reload(
-                SdkSourceConfig config, SdkApprovalHandler handler) {
-            return initialize();
         }
 
         @Override

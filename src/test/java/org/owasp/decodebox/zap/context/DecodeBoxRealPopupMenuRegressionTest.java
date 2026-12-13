@@ -65,7 +65,6 @@ import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.model.TerminusInfo;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.owasp.decodebox.zap.ui.DecodeBoxPanel;
@@ -657,12 +656,7 @@ class DecodeBoxRealPopupMenuRegressionTest {
                                     1024,
                                     64,
                                     false,
-                                    false,
-                                    ActiveSdkSourceKind.HOSTED,
-                                    "https://decodebox.owasp.org/api",
-                                    "abc",
-                                    false,
-                                    "Release-Pinned SHA-256"),
+                                    false),
                             catalogue));
         }
 

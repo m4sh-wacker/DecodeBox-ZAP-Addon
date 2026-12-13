@@ -30,22 +30,16 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
@@ -56,30 +50,20 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import org.owasp.decodebox.zap.DecodeBoxMessages;
-import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
-import org.owasp.decodebox.zap.sdk.ActiveSdkSourceKind;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.owasp.decodebox.zap.sdk.DecodeBoxUiPreferences;
-import org.owasp.decodebox.zap.sdk.SdkApprovalHandler;
-import org.owasp.decodebox.zap.sdk.SdkSecurityPolicy;
-import org.owasp.decodebox.zap.sdk.SdkSourceConfig;
-import org.owasp.decodebox.zap.sdk.SdkSourceMode;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxIcons;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxScrollBarUI;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTheme;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxThemeMode;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTypography;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxUiStyle;
-import org.zaproxy.zap.utils.ZapTextField;
 
 /**
  * Tabbed, overflow-free DecodeBox Settings component shared between {@link DecodeBoxOptionsPanel}
  * ({@code Tools > Options > DecodeBox}) and {@link DecodeBoxSettingsDialog}.
- *
- * <p>Organized into five cohesive, uniformly themed tabs: General, SDK Source, Appearance, Editor,
- * and Advanced.
  */
 public class DecodeBoxSettingsPanel extends JPanel {
 
@@ -90,7 +74,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
 
     private enum FeedbackState {
         NEUTRAL,
-        BUSY,
         SUCCESS,
         ERROR
     }
@@ -108,21 +91,9 @@ public class DecodeBoxSettingsPanel extends JPanel {
     private final JSpinner defaultDepthSpinner;
     private final JTextArea generalIntroArea;
 
-    // SDK Source section
-    private final JRadioButton hostedRadio;
-    private final JRadioButton selfHostedRadio;
-    private final ZapTextField hostedUrlField;
-    private final JTextArea localHostingHintArea;
-    private final ZapTextField selfHostedUrlField;
-    private final JTextArea selfHostedExamplesArea;
-
-    // Active / Connectivity info card (SDK Source tab)
     private final JPanel infoCard;
     private final JLabel infoCardHeaderLabel;
-    private final JTextField configuredSourceField;
-    private final JLabel activeSourceValue;
-    private final JLabel connectivityValue;
-    private final JTextField activeLocationField;
+    private final JLabel sdkStatusValue;
     private final JLabel activeVersionValue;
     private final JLabel activeRuntimeValue;
     private final JTextField activeChecksumField;
@@ -139,24 +110,14 @@ public class DecodeBoxSettingsPanel extends JPanel {
     private final JCheckBox outputWrapCheck;
     private final JTextArea fontInfoArea;
 
-    // Advanced section
-    private final ZapTextField pinnedChecksumField;
-    private final JTextArea securityNoteArea;
-    private final JLabel approvedCountLabel;
-    private final JButton clearApprovalsButton;
-
     // Action bar & styled feedback banner
-    private final JButton testButton;
-    private final JButton reloadButton;
     private final JButton saveButton;
     private final JButton resetButton;
     private final JPanel feedbackBanner;
     private final JLabel feedbackIconLabel;
     private final JTextArea feedbackArea;
 
-    private final transient Map<String, String> draftApprovals = new LinkedHashMap<>();
     private FeedbackState feedbackState = FeedbackState.NEUTRAL;
-    private boolean asyncBusy;
     private boolean suppressUiSync;
 
     @SuppressWarnings("this-escape")
@@ -184,43 +145,14 @@ public class DecodeBoxSettingsPanel extends JPanel {
                 createWrappedArea(DecodeBoxMessages.get("decodebox.settings.general.note"));
         markMuted(generalIntroArea);
 
-        // 2. SDK Source controls
-        hostedRadio = new JRadioButton(DecodeBoxMessages.get("decodebox.settings.mode.hosted"));
-        hostedRadio.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
-        selfHostedRadio =
-                new JRadioButton(DecodeBoxMessages.get("decodebox.settings.mode.selfHosted"));
-        selfHostedRadio.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
-        ButtonGroup modeGroup = new ButtonGroup();
-        modeGroup.add(hostedRadio);
-        modeGroup.add(selfHostedRadio);
-
-        hostedUrlField = new ZapTextField(SdkSecurityPolicy.DEFAULT_HOSTED_URL);
-        hostedUrlField.setColumns(24);
-        hostedUrlField.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 12f));
-        localHostingHintArea =
-                createWrappedArea(DecodeBoxMessages.get("decodebox.settings.help.localHosting"));
-        localHostingHintArea.setFont(DecodeBoxTypography.uiFont(Font.ITALIC, 11f));
-        markMuted(localHostingHintArea);
-
-        selfHostedUrlField = new ZapTextField(SdkSecurityPolicy.DEFAULT_SELF_HOSTED_URL);
-        selfHostedUrlField.setColumns(24);
-        selfHostedUrlField.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 12f));
-        selfHostedExamplesArea =
-                createWrappedArea(DecodeBoxMessages.get("decodebox.settings.selfHosted.examples"));
-        selfHostedExamplesArea.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11f));
-        markMuted(selfHostedExamplesArea);
-
+        // 2. Bundled SDK status
         infoCard = new JPanel(new GridBagLayout());
         infoCard.putClientProperty(SECTION_CARD_PROP, Boolean.TRUE);
         infoCardHeaderLabel = new JLabel(DecodeBoxMessages.get("decodebox.settings.info.title"));
         infoCardHeaderLabel.setFont(DecodeBoxTypography.brandFont(Font.BOLD, 12f));
 
-        configuredSourceField = createReadOnlyField("-");
-        activeSourceValue = new JLabel("-");
-        activeSourceValue.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
-        connectivityValue = new JLabel("-");
-        connectivityValue.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11.5f));
-        activeLocationField = createReadOnlyField("-");
+        sdkStatusValue = new JLabel("-");
+        sdkStatusValue.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
         activeVersionValue = new JLabel("-");
         activeVersionValue.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11.5f));
         activeRuntimeValue = new JLabel("-");
@@ -262,26 +194,11 @@ public class DecodeBoxSettingsPanel extends JPanel {
                                 DecodeBoxTypography.uiFamily()));
         markMuted(fontInfoArea);
 
-        // 5. Advanced controls
-        pinnedChecksumField = new ZapTextField();
-        pinnedChecksumField.setColumns(24);
-        pinnedChecksumField.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11.5f));
-        pinnedChecksumField.setToolTipText(DecodeBoxMessages.get("decodebox.settings.pin.tooltip"));
-        securityNoteArea =
-                createWrappedArea(DecodeBoxMessages.get("decodebox.settings.security.note"));
-        markMuted(securityNoteArea);
-        approvedCountLabel = new JLabel("-");
-        approvedCountLabel.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 12f));
-        clearApprovalsButton =
-                new JButton(DecodeBoxMessages.get("decodebox.settings.advanced.clearApprovals"));
-        clearApprovalsButton.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11.5f));
-
         JScrollPane generalSp = wrapTab(buildGeneralTab());
-        JScrollPane sdkSp = wrapTab(buildSdkSourceTab());
+        JScrollPane sdkSp = wrapTab(buildSdkTab());
         JScrollPane appearanceSp = wrapTab(buildAppearanceTab());
         JScrollPane editorSp = wrapTab(buildEditorTab());
-        JScrollPane advancedSp = wrapTab(buildAdvancedTab());
-        this.tabScrollPanes = List.of(generalSp, sdkSp, appearanceSp, editorSp, advancedSp);
+        this.tabScrollPanes = List.of(generalSp, sdkSp, appearanceSp, editorSp);
 
         tabbedPane = new JTabbedPane();
         tabbedPane.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 12f));
@@ -289,14 +206,9 @@ public class DecodeBoxSettingsPanel extends JPanel {
         tabbedPane.addTab(DecodeBoxMessages.get("decodebox.settings.tab.sdk"), sdkSp);
         tabbedPane.addTab(DecodeBoxMessages.get("decodebox.settings.tab.appearance"), appearanceSp);
         tabbedPane.addTab(DecodeBoxMessages.get("decodebox.settings.tab.editor"), editorSp);
-        tabbedPane.addTab(DecodeBoxMessages.get("decodebox.settings.tab.advanced"), advancedSp);
         DecodeBoxUiStyle.installTabbedPaneUI(tabbedPane, this::resolvePreviewTheme);
 
         // Action footer + clean feedback banner
-        testButton = new JButton(DecodeBoxMessages.get("decodebox.settings.action.test"));
-        testButton.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11.5f));
-        reloadButton = new JButton(DecodeBoxMessages.get("decodebox.settings.action.reload"));
-        reloadButton.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11.5f));
         saveButton = new JButton(DecodeBoxMessages.get("decodebox.settings.action.save"));
         saveButton.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
         resetButton = new JButton(DecodeBoxMessages.get("decodebox.settings.action.reset"));
@@ -304,8 +216,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
 
         JPanel buttonsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         buttonsPanel.setOpaque(false);
-        buttonsPanel.add(testButton);
-        buttonsPanel.add(reloadButton);
         buttonsPanel.add(saveButton);
         buttonsPanel.add(resetButton);
 
@@ -343,33 +253,13 @@ public class DecodeBoxSettingsPanel extends JPanel {
         controller.removePreferencesListener(prefListener);
     }
 
-    public void selectSdkSourceTab() {
+    public void selectSdkTab() {
         tabbedPane.setSelectedIndex(1);
     }
 
     public void refreshFromController() {
-        loadFromConfig(controller.getConfiguredConfig());
         applyPreferencesSnapshot(controller.getUiPreferences());
         applySnapshot(controller.getRuntimeSnapshot());
-    }
-
-    public void loadFromConfig(SdkSourceConfig config) {
-        SdkSourceConfig effective = config == null ? SdkSourceConfig.defaults() : config;
-        draftApprovals.clear();
-        draftApprovals.putAll(effective.approvedChecksums());
-
-        switch (effective.sourceMode()) {
-            case HOSTED -> hostedRadio.setSelected(true);
-            case SELF_HOSTED -> selfHostedRadio.setSelected(true);
-        }
-        hostedUrlField.setText(effective.hostedUrl());
-        selfHostedUrlField.setText(effective.selfHostedUrl());
-        pinnedChecksumField.setText(effective.pinnedChecksum());
-        approvedCountLabel.setText(
-                DecodeBoxMessages.get(
-                        "decodebox.settings.advanced.approvedCount", draftApprovals.size()));
-        clearApprovalsButton.setEnabled(!draftApprovals.isEmpty() && !asyncBusy);
-        updateEnabledStates();
     }
 
     public void applyPreferencesSnapshot(DecodeBoxUiPreferences prefs) {
@@ -391,17 +281,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
         refreshTheme();
     }
 
-    public SdkSourceConfig buildDraftConfig() {
-        SdkSourceMode mode =
-                selfHostedRadio.isSelected() ? SdkSourceMode.SELF_HOSTED : SdkSourceMode.HOSTED;
-        return new SdkSourceConfig(
-                mode,
-                hostedUrlField.getText(),
-                selfHostedUrlField.getText(),
-                pinnedChecksumField.getText(),
-                draftApprovals);
-    }
-
     public DecodeBoxUiPreferences buildDraftPreferences() {
         DecodeBoxThemeMode themeMode = (DecodeBoxThemeMode) themeModeCombo.getSelectedItem();
         int fontSize = ((Number) fontSizeSpinner.getValue()).intValue();
@@ -417,161 +296,17 @@ public class DecodeBoxSettingsPanel extends JPanel {
                 depth);
     }
 
-    /** Validates static form syntax cleanly before saving or persisting ZAP Options. */
-    public void validateDraftSyntaxOrThrow() throws DecodeBoxSdkException {
-        SdkSourceConfig draft = buildDraftConfig();
-        if (!draft.pinnedChecksum().isBlank()) {
-            SdkSecurityPolicy.normalizeSha256(draft.pinnedChecksum());
-        }
-        switch (draft.sourceMode()) {
-            case HOSTED -> SdkSecurityPolicy.validateRemoteUri(draft.hostedUrl(), true);
-            case SELF_HOSTED -> SdkSecurityPolicy.validateRemoteUri(draft.selfHostedUrl(), false);
-        }
-    }
-
-    public void saveDraftToParam(boolean reloadAfterSave) {
-        try {
-            validateDraftSyntaxOrThrow();
-        } catch (DecodeBoxSdkException ex) {
-            showFeedback(ex.getMessage(), true);
-            return;
-        }
-        DecodeBoxUiPreferences uiPrefs = buildDraftPreferences();
-        controller.updateUiPreferences(uiPrefs, true);
-
-        SdkSourceConfig draft = buildDraftConfig();
-        if (reloadAfterSave) {
-            setAsyncBusy(true, DecodeBoxMessages.get("decodebox.settings.status.savingReload"));
-            CompletableFuture<SdkInitResult> fut =
-                    controller.applyAndReload(draft, createApprovalCollector(), true);
-            fut.whenComplete(
-                    (res, err) ->
-                            SwingUtilities.invokeLater(
-                                    () -> {
-                                        setAsyncBusy(false, null);
-                                        if (err != null) {
-                                            Throwable cause = unwrap(err);
-                                            String code =
-                                                    cause instanceof DecodeBoxSdkException sdkEx
-                                                            ? sdkEx.getErrorCode()
-                                                            : null;
-                                            showFeedback(
-                                                    "Saved settings, but SDK reload failed ("
-                                                            + DecodeBoxSdkException
-                                                                    .describeCategory(code)
-                                                            + "): "
-                                                            + cause.getMessage(),
-                                                    true);
-                                        } else {
-                                            showFeedback(
-                                                    String.format(
-                                                            "Saved & loaded %s (%d ops, %s).",
-                                                            res.metadata()
-                                                                    .getSourceKind()
-                                                                    .getShortLabel(),
-                                                            res.metadata().getOperationCount(),
-                                                            describeLiveStatus(res.metadata())),
-                                                    false);
-                                        }
-                                    }));
-        } else {
-            controller.getParam().applyFrom(draft);
-            controller.getParam().saveImmediately();
-            showFeedback(DecodeBoxMessages.get("decodebox.settings.status.saved"), false);
-        }
-    }
-
-    public void runTestConnection() {
-        try {
-            validateDraftSyntaxOrThrow();
-        } catch (DecodeBoxSdkException ex) {
-            showFeedback(ex.getMessage(), true);
-            return;
-        }
-        SdkSourceConfig draft = buildDraftConfig();
-        setAsyncBusy(true, DecodeBoxMessages.get("decodebox.settings.status.validating"));
-        CompletableFuture<SdkInitResult> fut =
-                controller.validateCandidate(draft, createApprovalCollector());
-        fut.whenComplete(
-                (res, err) ->
-                        SwingUtilities.invokeLater(
-                                () -> {
-                                    setAsyncBusy(false, null);
-                                    if (err != null) {
-                                        Throwable cause = unwrap(err);
-                                        String code =
-                                                cause instanceof DecodeBoxSdkException sdkEx
-                                                        ? sdkEx.getErrorCode()
-                                                        : null;
-                                        showFeedback(
-                                                DecodeBoxSdkException.describeCategory(code)
-                                                        + " — Validation failed (Server/Source not loaded): "
-                                                        + cause.getMessage(),
-                                                true);
-                                        return;
-                                    }
-                                    SdkMetadata m = res.metadata();
-                                    activeChecksumField.setText(m.getSha256());
-                                    activeChecksumField.setCaretPosition(0);
-                                    approvedCountLabel.setText(
-                                            DecodeBoxMessages.get(
-                                                    "decodebox.settings.advanced.approvedCount",
-                                                    draftApprovals.size()));
-                                    clearApprovalsButton.setEnabled(!draftApprovals.isEmpty());
-                                    showFeedback(
-                                            String.format(
-                                                    "Validated OK (%s · %s): API %s · Engine %s · %d ops.",
-                                                    m.getSourceKind().getShortLabel(),
-                                                    describeLiveStatus(m),
-                                                    m.getApiVersion(),
-                                                    m.getEngineVersion(),
-                                                    m.getOperationCount()),
-                                            false);
-                                }));
-    }
-
-    public void runReload() {
-        try {
-            validateDraftSyntaxOrThrow();
-        } catch (DecodeBoxSdkException ex) {
-            showFeedback(ex.getMessage(), true);
-            return;
-        }
-        SdkSourceConfig draft = buildDraftConfig();
-        setAsyncBusy(true, DecodeBoxMessages.get("decodebox.settings.status.reloading"));
-        controller
-                .applyAndReload(draft, createApprovalCollector(), true)
-                .whenComplete(
-                        (res, err) ->
-                                SwingUtilities.invokeLater(
-                                        () -> {
-                                            setAsyncBusy(false, null);
-                                            if (err != null) {
-                                                Throwable cause = unwrap(err);
-                                                String code =
-                                                        cause instanceof DecodeBoxSdkException sdkEx
-                                                                ? sdkEx.getErrorCode()
-                                                                : null;
-                                                showFeedback(
-                                                        DecodeBoxSdkException.describeCategory(code)
-                                                                + " — Reload failed: "
-                                                                + cause.getMessage(),
-                                                        true);
-                                            } else {
-                                                SdkMetadata m = res.metadata();
-                                                showFeedback(
-                                                        String.format(
-                                                                "Reloaded %s (%d operations · %s).",
-                                                                m.getSourceKind().getBadgeText(),
-                                                                m.getOperationCount(),
-                                                                describeLiveStatus(m)),
-                                                        false);
-                                            }
-                                        }));
+    private void saveDraftToParam() {
+        boolean saved = controller.updateUiPreferences(buildDraftPreferences(), true);
+        showFeedback(
+                DecodeBoxMessages.get(
+                        saved
+                                ? "decodebox.settings.status.saved"
+                                : "decodebox.settings.status.saveFailed"),
+                !saved);
     }
 
     public void resetToDefaults() {
-        loadFromConfig(SdkSourceConfig.defaults());
         applyPreferencesSnapshot(DecodeBoxUiPreferences.defaults());
         showFeedback(DecodeBoxMessages.get("decodebox.settings.status.resetPending"), false);
     }
@@ -581,36 +316,11 @@ public class DecodeBoxSettingsPanel extends JPanel {
             return;
         }
         DecodeBoxTheme t = resolvePreviewTheme();
-        SdkSourceConfig cfg = snap.configuredConfig();
-        configuredSourceField.setText(
-                cfg.targetSourceKind().getShortLabel() + " (" + cfg.targetLocationDisplay() + ")");
-        configuredSourceField.setCaretPosition(0);
-
+        sdkStatusValue.setToolTipText(snap.errorMessage());
         if (snap.hasActiveSdk()) {
             SdkMetadata m = snap.activeMetadata();
-            activeSourceValue.setText(m.getSourceKind().getBadgeText());
-            activeSourceValue.setForeground(
-                    snap.status() == DecodeBoxSdkController.Status.ERROR
-                            ? t.warning()
-                            : t.success());
-
-            String category = DecodeBoxSdkException.describeCategory(snap.errorCode());
-            String connText =
-                    switch (snap.status()) {
-                        case LOADING ->
-                                "Checking / Reloading " + cfg.targetLocationDisplay() + "...";
-                        case ERROR ->
-                                category + " (Preserved active runtime) — " + snap.errorMessage();
-                        case READY, UNINITIALIZED -> describeLiveStatus(m);
-                    };
-            connectivityValue.setText(connText);
-            connectivityValue.setForeground(
-                    snap.status() == DecodeBoxSdkController.Status.ERROR
-                            ? t.warning()
-                            : (m.isLoadedFromCache() ? t.mutedText() : t.success()));
-
-            activeLocationField.setText(m.getSourceLocation());
-            activeLocationField.setCaretPosition(0);
+            sdkStatusValue.setText(DecodeBoxMessages.get("decodebox.status.ready"));
+            sdkStatusValue.setForeground(t.success());
             activeVersionValue.setText(
                     String.format(
                             "API %s · Engine %s · %d operations",
@@ -619,27 +329,14 @@ public class DecodeBoxSettingsPanel extends JPanel {
             activeChecksumField.setText(m.getSha256());
             activeChecksumField.setCaretPosition(0);
         } else {
-            activeSourceValue.setText(
-                    snap.status() == DecodeBoxSdkController.Status.LOADING
-                            ? DecodeBoxMessages.get("decodebox.header.sdk.source.checking")
-                            : ActiveSdkSourceKind.NONE.getBadgeText());
-            activeSourceValue.setForeground(
-                    snap.status() == DecodeBoxSdkController.Status.ERROR ? t.error() : t.warning());
-            String errorLabel =
-                    snap.errorMessage() != null
-                            ? DecodeBoxSdkException.describeCategory(snap.errorCode())
-                                    + " — "
-                                    + snap.errorMessage()
-                            : "Not initialized";
-            connectivityValue.setText(
-                    snap.status() == DecodeBoxSdkController.Status.LOADING
-                            ? "Checking " + cfg.targetLocationDisplay() + "..."
-                            : errorLabel);
-            connectivityValue.setForeground(
-                    snap.status() == DecodeBoxSdkController.Status.ERROR
-                            ? t.error()
-                            : t.faintText());
-            activeLocationField.setText("-");
+            boolean error = snap.status() == DecodeBoxSdkController.Status.ERROR;
+            sdkStatusValue.setText(
+                    switch (snap.status()) {
+                        case ERROR -> DecodeBoxSdkException.describeCategory(snap.errorCode());
+                        case LOADING -> DecodeBoxMessages.get("decodebox.status.initializing");
+                        default -> DecodeBoxMessages.get("decodebox.header.sdk.source.none");
+                    });
+            sdkStatusValue.setForeground(error ? t.error() : t.warning());
             activeVersionValue.setText("-");
             activeRuntimeValue.setText("-");
             activeChecksumField.setText("-");
@@ -678,16 +375,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
         }
 
         DecodeBoxUiStyle.configureButton(
-                testButton,
-                DecodeBoxUiStyle.ButtonVariant.SECONDARY,
-                new Insets(5, 11, 5, 11),
-                this::resolvePreviewTheme);
-        DecodeBoxUiStyle.configureButton(
-                reloadButton,
-                DecodeBoxUiStyle.ButtonVariant.SECONDARY,
-                new Insets(5, 11, 5, 11),
-                this::resolvePreviewTheme);
-        DecodeBoxUiStyle.configureButton(
                 saveButton,
                 DecodeBoxUiStyle.ButtonVariant.PRIMARY_SOLID,
                 new Insets(5, 14, 5, 14),
@@ -719,34 +406,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
         return tabbedPane;
     }
 
-    public JRadioButton getHostedRadio() {
-        return hostedRadio;
-    }
-
-    public JRadioButton getSelfHostedRadio() {
-        return selfHostedRadio;
-    }
-
-    public ZapTextField getHostedUrlField() {
-        return hostedUrlField;
-    }
-
-    public ZapTextField getSelfHostedUrlField() {
-        return selfHostedUrlField;
-    }
-
-    public ZapTextField getPinnedChecksumField() {
-        return pinnedChecksumField;
-    }
-
-    public JButton getTestButton() {
-        return testButton;
-    }
-
-    public JButton getReloadButton() {
-        return reloadButton;
-    }
-
     public JButton getSaveButton() {
         return saveButton;
     }
@@ -755,24 +414,8 @@ public class DecodeBoxSettingsPanel extends JPanel {
         return resetButton;
     }
 
-    public JTextArea getLocalHostingHintArea() {
-        return localHostingHintArea;
-    }
-
-    public JLabel getActiveSourceValue() {
-        return activeSourceValue;
-    }
-
-    public JLabel getConnectivityValue() {
-        return connectivityValue;
-    }
-
-    public JTextField getConfiguredSourceField() {
-        return configuredSourceField;
-    }
-
-    public JTextField getActiveLocationField() {
-        return activeLocationField;
+    public JLabel getSdkStatusValue() {
+        return sdkStatusValue;
     }
 
     public JTextField getActiveChecksumField() {
@@ -832,12 +475,10 @@ public class DecodeBoxSettingsPanel extends JPanel {
         for (Component comp : root.getComponents()) {
             if (comp == infoCardHeaderLabel) {
                 infoCardHeaderLabel.setForeground(t.accentText());
-            } else if (comp == activeSourceValue || comp == connectivityValue) {
+            } else if (comp == sdkStatusValue) {
                 // Status colors managed dynamically by applySnapshot
             } else if (comp instanceof JCheckBox cb) {
                 DecodeBoxUiStyle.styleCheckBox(cb, this::resolvePreviewTheme);
-            } else if (comp instanceof JRadioButton rb) {
-                DecodeBoxUiStyle.styleRadioButton(rb, this::resolvePreviewTheme);
             } else if (comp instanceof JComboBox<?> combo) {
                 DecodeBoxUiStyle.styleComboBox(combo, this::resolvePreviewTheme);
             } else if (comp instanceof JSpinner spinner) {
@@ -901,16 +542,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
                 feedbackIconLabel.setVisible(true);
                 feedbackArea.setForeground(t.error());
             }
-            case BUSY -> {
-                feedbackBanner.setBackground(t.accentWash());
-                feedbackBanner.setBorder(
-                        BorderFactory.createCompoundBorder(
-                                BorderFactory.createLineBorder(t.accentLine(), 1),
-                                BorderFactory.createEmptyBorder(5, 8, 5, 8)));
-                feedbackIconLabel.setIcon(DecodeBoxIcons.refresh(13, () -> t.accentText()));
-                feedbackIconLabel.setVisible(true);
-                feedbackArea.setForeground(t.mutedText());
-            }
             case NEUTRAL -> {
                 feedbackBanner.setBackground(t.secondarySurface());
                 feedbackBanner.setBorder(
@@ -922,24 +553,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
                 feedbackArea.setForeground(t.faintText());
             }
         }
-    }
-
-    private static String describeLiveStatus(SdkMetadata m) {
-        if (m.isLoadedFromCache()) {
-            return "HTTP 304 Not Modified — Served Verified Cache (" + m.getIntegrityMethod() + ")";
-        }
-        return "Live Server Connection (HTTP 200 · " + m.getIntegrityMethod() + ")";
-    }
-
-    private SdkApprovalHandler createApprovalCollector() {
-        SdkApprovalHandler uiHandler = new SwingSdkApprovalHandler(this);
-        return request -> {
-            boolean approved = uiHandler.requestApproval(request);
-            if (approved) {
-                draftApprovals.put(request.approvalKey(), request.actualSha256());
-            }
-            return approved;
-        };
     }
 
     private JPanel buildGeneralTab() {
@@ -963,31 +576,11 @@ public class DecodeBoxSettingsPanel extends JPanel {
         return p;
     }
 
-    private JPanel buildSdkSourceTab() {
+    private JPanel buildSdkTab() {
         JPanel p = new JPanel(new GridBagLayout());
         p.setOpaque(false);
         p.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 
-        // 1. Source Modes Card
-        JPanel sourceCard = createSectionCard();
-        int row = 0;
-        addFullRow(sourceCard, row++, hostedRadio);
-        addIndentedLabeledField(
-                sourceCard,
-                row++,
-                DecodeBoxMessages.get("decodebox.settings.url.label"),
-                hostedUrlField);
-        addIndentedComponent(sourceCard, row++, localHostingHintArea);
-
-        addFullRow(sourceCard, row++, selfHostedRadio);
-        addIndentedLabeledField(
-                sourceCard,
-                row++,
-                DecodeBoxMessages.get("decodebox.settings.url.label"),
-                selfHostedUrlField);
-        addIndentedComponent(sourceCard, row, selfHostedExamplesArea);
-
-        // 2. Status & Provenance Card
         int ir = 0;
         GridBagConstraints hdrGbc = new GridBagConstraints();
         hdrGbc.gridx = 0;
@@ -997,16 +590,15 @@ public class DecodeBoxSettingsPanel extends JPanel {
         hdrGbc.insets = new Insets(0, 4, 6, 4);
         infoCard.add(infoCardHeaderLabel, hdrGbc);
 
-        addInfoRow(infoCard, ir++, "decodebox.settings.info.configured", configuredSourceField);
-        addInfoRow(infoCard, ir++, "decodebox.settings.info.active", activeSourceValue);
-        addInfoRow(infoCard, ir++, "decodebox.settings.info.connectivity", connectivityValue);
-        addInfoRow(infoCard, ir++, "decodebox.settings.info.location", activeLocationField);
+        addInfoRow(infoCard, ir++, "decodebox.settings.info.status", sdkStatusValue);
         addInfoRow(infoCard, ir++, "decodebox.settings.info.versionSummary", activeVersionValue);
         addInfoRow(infoCard, ir++, "decodebox.settings.info.runtime", activeRuntimeValue);
         addInfoRow(infoCard, ir, "decodebox.settings.info.checksum", activeChecksumField);
 
-        addFullRow(p, 0, sourceCard);
-        addFullRow(p, 1, infoCard);
+        addFullRow(p, 0, infoCard);
+        JTextArea note = createWrappedArea(DecodeBoxMessages.get("decodebox.settings.sdk.note"));
+        markMuted(note);
+        addFullRow(p, 1, note);
         addVerticalFiller(p, 2);
         return p;
     }
@@ -1049,31 +641,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
         addFullRow(editorCard, row, fontInfoArea);
 
         addFullRow(p, 0, editorCard);
-        addVerticalFiller(p, 1);
-        return p;
-    }
-
-    private JPanel buildAdvancedTab() {
-        JPanel p = new JPanel(new GridBagLayout());
-        p.setOpaque(false);
-        p.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
-
-        JPanel advCard = createSectionCard();
-        int row = 0;
-        addIndentedLabeledField(
-                advCard,
-                row++,
-                DecodeBoxMessages.get("decodebox.settings.pin.label"),
-                pinnedChecksumField);
-
-        JPanel approvalsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
-        approvalsRow.setOpaque(false);
-        approvalsRow.add(approvedCountLabel);
-        approvalsRow.add(clearApprovalsButton);
-        addFullRow(advCard, row++, approvalsRow);
-        addFullRow(advCard, row, securityNoteArea);
-
-        addFullRow(p, 0, advCard);
         addVerticalFiller(p, 1);
         return p;
     }
@@ -1161,22 +728,8 @@ public class DecodeBoxSettingsPanel extends JPanel {
     }
 
     private void installListeners() {
-        hostedRadio.addActionListener(e -> updateEnabledStates());
-        selfHostedRadio.addActionListener(e -> updateEnabledStates());
-        testButton.addActionListener(e -> runTestConnection());
-        reloadButton.addActionListener(e -> runReload());
-        saveButton.addActionListener(e -> saveDraftToParam(true));
+        saveButton.addActionListener(e -> saveDraftToParam());
         resetButton.addActionListener(e -> resetToDefaults());
-
-        clearApprovalsButton.addActionListener(
-                e -> {
-                    draftApprovals.clear();
-                    approvedCountLabel.setText(
-                            DecodeBoxMessages.get("decodebox.settings.advanced.approvedCount", 0));
-                    clearApprovalsButton.setEnabled(false);
-                    showFeedback(
-                            DecodeBoxMessages.get("decodebox.settings.advanced.cleared"), false);
-                });
 
         themeModeCombo.addActionListener(
                 e -> {
@@ -1224,36 +777,6 @@ public class DecodeBoxSettingsPanel extends JPanel {
                         controller.updateUiPreferences(buildDraftPreferences(), true);
                     }
                 });
-    }
-
-    private void updateEnabledStates() {
-        boolean isHosted = hostedRadio.isSelected();
-        boolean isSelf = selfHostedRadio.isSelected();
-
-        hostedUrlField.setEnabled(isHosted && !asyncBusy);
-        selfHostedUrlField.setEnabled(isSelf && !asyncBusy);
-        pinnedChecksumField.setEnabled(!asyncBusy);
-
-        hostedRadio.setEnabled(!asyncBusy);
-        selfHostedRadio.setEnabled(!asyncBusy);
-        testButton.setEnabled(!asyncBusy);
-        reloadButton.setEnabled(!asyncBusy);
-        saveButton.setEnabled(!asyncBusy);
-        resetButton.setEnabled(!asyncBusy);
-
-        DecodeBoxUiStyle.applyTextInputTheme(hostedUrlField);
-        DecodeBoxUiStyle.applyTextInputTheme(selfHostedUrlField);
-        DecodeBoxUiStyle.applyTextInputTheme(pinnedChecksumField);
-    }
-
-    private void setAsyncBusy(boolean busy, String statusMsg) {
-        this.asyncBusy = busy;
-        updateEnabledStates();
-        if (statusMsg != null) {
-            this.feedbackState = FeedbackState.BUSY;
-            feedbackArea.setText(statusMsg);
-            refreshFeedbackAppearance();
-        }
     }
 
     private void showFeedback(String msg, boolean error) {
@@ -1359,20 +882,5 @@ public class DecodeBoxSettingsPanel extends JPanel {
         JPanel sp = new JPanel();
         sp.setOpaque(false);
         panel.add(sp, filler);
-    }
-
-    private static String abbreviate(String s, int max) {
-        if (s == null || s.length() <= max) {
-            return s == null ? "" : s;
-        }
-        return s.substring(0, Math.max(0, max - 1)) + "\u2026";
-    }
-
-    private static Throwable unwrap(Throwable t) {
-        Throwable cur = t;
-        while (cur instanceof CompletionException && cur.getCause() != null) {
-            cur = cur.getCause();
-        }
-        return cur;
     }
 }
