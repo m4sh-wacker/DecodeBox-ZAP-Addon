@@ -35,6 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
@@ -57,6 +58,7 @@ import org.owasp.decodebox.zap.model.DetectionEvidence;
 import org.owasp.decodebox.zap.model.DetectionLayer;
 import org.owasp.decodebox.zap.model.HashIdentificationInfo;
 import org.owasp.decodebox.zap.model.HashMatchInfo;
+import org.owasp.decodebox.zap.model.InputEncoding;
 import org.owasp.decodebox.zap.model.InspectResultInfo;
 import org.owasp.decodebox.zap.model.OperationArgInfo;
 import org.owasp.decodebox.zap.model.OperationCatalogue;
@@ -66,6 +68,7 @@ import org.owasp.decodebox.zap.model.SdkInitResult;
 import org.owasp.decodebox.zap.model.SdkMetadata;
 import org.owasp.decodebox.zap.model.TerminusInfo;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
+import org.owasp.decodebox.zap.runtime.GraalJsDecodeBoxEngine;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.parosproxy.paros.Constant;
@@ -119,6 +122,7 @@ class LiveAnalysisAndAutoBakeUiTest {
 
         SwingUtilities.invokeAndWait(() -> ref[0].getInputArea().setText("first-payload"));
         waitUntil(() -> stub.inspectCount.get() >= 1, 2000);
+        SwingUtilities.invokeAndWait(() -> assertEditorDirectlyBelowControls(ref[0]));
 
         SwingUtilities.invokeAndWait(() -> ref[0].getInputArea().setText("second-payload"));
         waitUntil(() -> stub.inspectCount.get() >= 2, 2000);
@@ -177,6 +181,134 @@ class LiveAnalysisAndAutoBakeUiTest {
                     assertFalse(ref[0].getStaleBadgeLabel().isVisible());
                     ref[0].dispose();
                 });
+    }
+
+    @Test
+    void shouldAutoBakeBothBase64OperationsWithoutAnIdentificationBanner() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Swing display");
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(
+                () -> ref[0] = new DecodeBoxPanel(new GraalJsDecodeBoxEngine(), null));
+        DecodeBoxPanel panel = ref[0];
+        try {
+            SwingUtilities.invokeAndWait(panel::startSdkInitialization);
+            waitUntil(() -> isPanelReady(panel), 30000);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        for (char c : "Hello".toCharArray()) {
+                            panel.getInputArea().append(String.valueOf(c));
+                            assertEditorDirectlyBelowControls(panel);
+                        }
+                        assertTrue(panel.getOperationSelector().selectOperationById("to-base64"));
+                        assertEditorDirectlyBelowControls(panel);
+                    });
+            waitUntil(() -> "SGVsbG8=".equals(getOutputText(panel)), 5000);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        panel.getInputArea().setText("SGVsbG8=");
+                        assertTrue(panel.getOperationSelector().selectOperationById("from-base64"));
+                        assertEditorDirectlyBelowControls(panel);
+                    });
+            waitUntil(() -> "Hello".equals(getOutputText(panel)), 5000);
+            waitUntil(() -> getShownInspection(panel) != null, 5000);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertTrue(
+                                panel.getDetectionPanel()
+                                        .getCurrentInspection()
+                                        .hasDecodedLayers());
+                        assertTrue(panel.getDetectionPanel().isVisible());
+                        assertNoIdentificationLabel(panel);
+                    });
+        } finally {
+            SwingUtilities.invokeAndWait(panel::dispose);
+        }
+    }
+
+    @Test
+    void shouldKeepPendingInspectionsSilentAndShowOnlyRequestedSuggestionsOrResults()
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Swing display");
+        InspectableStubEngine stub = new InspectableStubEngine();
+        var manual = new CompletableFuture<InspectResultInfo>();
+        var empty = new InspectResultInfo(null, null, null, List.of(), 64);
+        stub.queuedInspects.add(new CompletableFuture<>());
+        stub.queuedInspects.add(manual);
+        stub.queuedInspects.add(CompletableFuture.completedFuture(empty));
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(() -> ref[0] = new DecodeBoxPanel(stub, null));
+        DecodeBoxPanel panel = ref[0];
+        try {
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        panel.importExternalData(
+                                DecodeBoxSelectionData.fromExactText("HTTP Request", "SGVsbG8="));
+                        assertEditorDirectlyBelowControls(panel);
+                        panel.startSdkInitialization();
+                    });
+            waitUntil(() -> stub.inspectCount.get() == 1, 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertEditorDirectlyBelowControls(panel);
+                        assertEquals("Ready", panel.getStatusStateLabel().getText());
+                        panel.getOperationControlBar().getHintsToggleButton().doClick();
+                        assertTrue(panel.getDetectionPanel().isVisible());
+                        assertTrue(
+                                SwingUtilities.isDescendingFrom(
+                                        panel.getSearchHintsPanel(), panel.getDetectionPanel()));
+                        assertNoIdentificationLabel(panel);
+                    });
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertNotNull(panel.getSearchHintsPanel().getCurrentReport());
+                        panel.getOperationControlBar().getHintsToggleButton().doClick();
+                        assertEditorDirectlyBelowControls(panel);
+                        panel.runAutoDecode();
+                        assertEquals(2, stub.inspectCount.get());
+                        assertEditorDirectlyBelowControls(panel);
+                    });
+            manual.complete(sampleInspectResult("Base64", "Hello", "Finding", 64));
+            waitUntil(() -> "Hello".equals(getOutputText(panel)), 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertTrue(panel.getDetectionPanel().isVisible());
+                        assertTrue(panel.getDetectionPanel().isLayersExpanded());
+                        panel.importExternalData(
+                                DecodeBoxSelectionData.fromExactText("HTTP Response", "plain"));
+                        assertEditorDirectlyBelowControls(panel);
+                        panel.setInputEncoding(InputEncoding.RAW_BYTES);
+                        assertEditorDirectlyBelowControls(panel);
+                    });
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertEquals(empty, panel.getDetectionPanel().getCurrentInspection());
+                        assertEditorDirectlyBelowControls(panel);
+                    });
+        } finally {
+            SwingUtilities.invokeAndWait(panel::dispose);
+        }
+    }
+
+    private static void assertNoIdentificationLabel(DecodeBoxPanel panel) {
+        for (JLabel label : findComponents(panel, JLabel.class)) {
+            assertFalse(
+                    "Identifying...".equals(label.getText()), "Unexpected identification label");
+        }
+    }
+
+    private static void assertEditorDirectlyBelowControls(DecodeBoxPanel panel) {
+        assertNoIdentificationLabel(panel);
+        assertFalse(panel.getDetectionPanel().isVisible());
+        var workspace = panel.getCenterWorkspacePanel();
+        var controls = panel.getOperationControlBar();
+        workspace.setSize(900, 600);
+        workspace.doLayout();
+        controls.getParent().doLayout();
+        assertTrue(controls.getHeight() > 0);
+        assertEquals(
+                SwingUtilities.convertPoint(controls, 0, controls.getHeight(), workspace).y,
+                panel.getRightEditorSplit().getY(),
+                "Pending analysis must not reserve space above the editor");
     }
 
     @Test
