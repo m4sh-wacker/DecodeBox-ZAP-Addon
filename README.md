@@ -3,14 +3,18 @@
 OWASP DecodeBox is a workbench for identifying, inspecting, encoding, and decoding data.
 You can now use it directly in OWASP ZAP as an add-on.
 
-[Main project](https://github.com/OWASP/DecodeBox) · [Official website](https://decodebox.owasp.org/)
-
 - **Detection.** Trace nested encodings and inspect the evidence for each suggested format.
 - **Operations.** Convert data to and from Base64, hexadecimal, and URL-encoded text.
 - **Recipes.** Combine operations, edit their arguments, and reorder steps. Save a recipe
   to reuse it with other inputs.
 - **ZAP integration.** Select text in an HTTP request or response, right-click the selection,
   and choose **Send to DecodeBox**.
+
+## Resources
+
+- **Main project:** [https://github.com/OWASP/DecodeBox](https://github.com/OWASP/DecodeBox)
+- **Official website:** [https://decodebox.owasp.org](https://decodebox.owasp.org)
+- **ZAP Add-on Documentation:** [https://decodebox.owasp.org/docs/extensions/zap](https://decodebox.owasp.org/docs/extensions/zap)
 
 ## Installation
 
@@ -22,11 +26,6 @@ Use ZAP 2.16.0 or later with Java 17 or later.
 
 The add-on bundles the official DecodeBox SDK and runs it locally through GraalJS.
 Once installed, DecodeBox works offline.
-
-## Usage
-
-In the **DecodeBox** tab, paste `SGVsbG8=` into **Input**. Select **From Base64** under
-**Operations** and click **Run**. The **Output** pane shows `Hello`.
 
 ## Project Leader
 
