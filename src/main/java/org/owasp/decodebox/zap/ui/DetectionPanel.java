@@ -88,6 +88,8 @@ public class DetectionPanel extends JPanel {
 
     private transient Supplier<DecodeBoxTheme> themeSupplier = ThemeSupport::activeTheme;
     private transient InspectResultInfo currentInspection;
+    private boolean stale;
+    private transient JLabel resultTag;
     private transient DetectionLayer selectedChainLayer;
     private transient String errorMessage;
     private boolean dismissed;
@@ -188,7 +190,7 @@ public class DetectionPanel extends JPanel {
             this.stripCollapsed = false;
         }
         renderAll();
-        if (expanded && onHintsToggled != null) {
+        if (onHintsToggled != null) {
             onHintsToggled.run();
         }
     }
@@ -227,16 +229,57 @@ public class DetectionPanel extends JPanel {
         showInspection(null);
     }
 
-    /**
-     * Drop results for the previous input without closing Suggestions or resetting view options.
-     */
+    /** Keep the last completed layout, but never offer its actions or data for edited input. */
     void invalidateInspection() {
-        if (currentInspection != null || errorMessage != null) {
-            showInspection(null);
+        if (stale || !isVisible() || (currentInspection == null && errorMessage == null)) {
+            return;
+        }
+        stale = true;
+        markPreviousResult();
+    }
+
+    private void markPreviousResult() {
+        if (resultTag != null) {
+            resultTag.setPreferredSize(resultTag.getPreferredSize());
+            resultTag.setText(DecodeBoxMessages.get("decodebox.output.stale"));
+            resultTag.setForeground(themeSupplier.get().warning());
+        }
+        for (Component section : container.getComponents()) {
+            if (attachedHintsPanel == null
+                    || !SwingUtilities.isDescendingFrom(attachedHintsPanel, section)) {
+                disableResult(section);
+            }
         }
     }
 
+    private void disableResult(Component component) {
+        if (component == resultTag
+                || (component instanceof JButton button
+                        && Boolean.TRUE.equals(
+                                button.getClientProperty("decodebox.keepEnabled")))) {
+            return;
+        }
+        // Some look and feels omit disabled icons. Keep their footprint so the action
+        // group does not wrap to a different row while the previous result is inactive.
+        if (component instanceof JLabel label && label.getIcon() != null) {
+            label.setDisabledIcon(label.getIcon());
+        } else if (component instanceof JButton button) {
+            button.setPreferredSize(button.getPreferredSize());
+        }
+        component.setEnabled(false);
+        if (component instanceof Container group) {
+            for (Component child : group.getComponents()) {
+                disableResult(child);
+            }
+        }
+    }
+
+    boolean isStale() {
+        return stale;
+    }
+
     public void showInspection(InspectResultInfo inspection) {
+        stale = false;
         this.errorMessage = null;
         this.dismissed = false;
         this.currentInspection = inspection;
@@ -251,13 +294,20 @@ public class DetectionPanel extends JPanel {
     }
 
     public void showError(String message) {
+        stale = false;
+        currentInspection = null;
+        selectedChainLayer = null;
         this.errorMessage = message;
         this.dismissed = false;
         renderAll();
     }
 
+    InspectResultInfo previousInspection() {
+        return dismissed || errorMessage != null ? null : currentInspection;
+    }
+
     public InspectResultInfo getCurrentInspection() {
-        return currentInspection;
+        return stale ? null : currentInspection;
     }
 
     public boolean isLayersExpanded() {
@@ -324,6 +374,7 @@ public class DetectionPanel extends JPanel {
         DecodeBoxTheme t = themeSupplier.get();
         applyTheme(t);
         container.removeAll();
+        resultTag = null;
         sectionRow = 0;
 
         if (!dismissed && errorMessage != null && !errorMessage.isBlank()) {
@@ -341,13 +392,16 @@ public class DetectionPanel extends JPanel {
             errRow.add(lbl, BorderLayout.CENTER);
             errRow.add(createCloseButton(t), BorderLayout.EAST);
             addSection(errRow);
-        } else if (!dismissed) {
-            if (currentInspection != null && currentInspection.hasAnythingToDisplay()) {
-                addInspectionSections(currentInspection, t);
-            }
-            if (hintsExpanded && attachedHintsPanel != null) {
-                addSection(buildHintsDrawerSection(t));
-            }
+        } else if (!dismissed
+                && currentInspection != null
+                && currentInspection.hasAnythingToDisplay()) {
+            addInspectionSections(currentInspection, t);
+        }
+        if (stale) {
+            markPreviousResult();
+        }
+        if (!dismissed && hintsExpanded && attachedHintsPanel != null) {
+            addSection(buildHintsDrawerSection(t));
         }
 
         if (hasContent()) {
@@ -547,6 +601,7 @@ public class DetectionPanel extends JPanel {
         JLabel detTag = new JLabel(DecodeBoxMessages.get("decodebox.detect.detectedTag"));
         detTag.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
         detTag.setForeground(t.faintText());
+        resultTag = detTag;
         chainGroup.add(detTag);
 
         List<ChainRun> runs = summariseRuns(decoded);
@@ -697,6 +752,7 @@ public class DetectionPanel extends JPanel {
         JLabel prefix = new JLabel(DecodeBoxMessages.get("decodebox.detect.hash.prefix"));
         prefix.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11.5f));
         prefix.setForeground(t.faintText());
+        resultTag = prefix;
         left.add(prefix);
 
         JLabel name = new JLabel(best.name());
@@ -1141,6 +1197,7 @@ public class DetectionPanel extends JPanel {
 
     private JButton createRefreshButton(DecodeBoxTheme t) {
         JButton btn = new JButton(DecodeBoxIcons.refresh(12, t::faintText));
+        btn.putClientProperty("decodebox.keepEnabled", true);
         btn.setToolTipText(DecodeBoxMessages.get("decodebox.action.detect"));
         DecodeBoxUiStyle.configureButton(
                 btn, DecodeBoxUiStyle.ButtonVariant.GHOST, new Insets(3, 5, 3, 5), themeSupplier);
@@ -1155,6 +1212,7 @@ public class DetectionPanel extends JPanel {
 
     private JButton createCloseButton(DecodeBoxTheme t) {
         JButton close = new JButton(DecodeBoxIcons.close(12, t::faintText));
+        close.putClientProperty("decodebox.keepEnabled", true);
         close.setToolTipText(DecodeBoxMessages.get("decodebox.detect.close"));
         DecodeBoxUiStyle.configureButton(
                 close, DecodeBoxUiStyle.ButtonVariant.GHOST, new Insets(3, 5, 3, 5), themeSupplier);
@@ -1180,23 +1238,7 @@ public class DetectionPanel extends JPanel {
     }
 
     private static JTextArea createWrappedText(String text, Font font, Color fg) {
-        JTextArea ta =
-                new JTextArea(text == null ? "" : text) {
-                    private static final long serialVersionUID = 1L;
-
-                    @Override
-                    public Dimension getPreferredSize() {
-                        Container parent = getParent();
-                        if (parent != null && parent.getWidth() > 40) {
-                            Insets insets = parent.getInsets();
-                            int availW = parent.getWidth() - insets.left - insets.right;
-                            if (availW > 40 && getWidth() != availW) {
-                                setSize(availW, Short.MAX_VALUE);
-                            }
-                        }
-                        return super.getPreferredSize();
-                    }
-                };
+        JTextArea ta = new WrappedLabel(text == null ? "" : text);
         ta.setEditable(false);
         ta.setOpaque(false);
         ta.setLineWrap(true);
@@ -1224,9 +1266,10 @@ public class DetectionPanel extends JPanel {
         int boundedH = Math.min(maxH, Math.max(30, pref.height + 4));
         Dimension prev = scrollPane.getPreferredSize();
         boolean changed = prev == null || prev.height != boundedH;
-        scrollPane.setPreferredSize(new Dimension(100, boundedH));
+
         setMaximumSize(new Dimension(Integer.MAX_VALUE, maxH + 6));
         if (changed) {
+            scrollPane.setPreferredSize(new Dimension(100, boundedH));
             scrollPane.revalidate();
             revalidate();
             if (getParent() != null) {

@@ -521,6 +521,8 @@ public class OperationSelectorPanel extends JPanel {
 
         explorerList.addMouseListener(
                 new MouseAdapter() {
+                    private OperationInfo firstClick;
+
                     @Override
                     public void mouseExited(MouseEvent e) {
                         if (hoveredRow != -1) {
@@ -531,6 +533,15 @@ public class OperationSelectorPanel extends JPanel {
 
                     @Override
                     public void mouseClicked(MouseEvent e) {
+                        // Selection can immediately reorder Recent rows. Resolve a double
+                        // click against the original operation, never its new neighbour.
+                        if (e.getClickCount() == 2 && firstClick != null) {
+                            OperationInfo operation = firstClick;
+                            firstClick = null;
+                            notifyOperationActivated(operation);
+                            return;
+                        }
+                        firstClick = null;
                         int idx = explorerList.locationToIndex(e.getPoint());
                         if (idx < 0) {
                             return;
@@ -552,10 +563,8 @@ public class OperationSelectorPanel extends JPanel {
                                     return;
                                 }
                             }
-                            selectOperation(opEntry.operation(), true);
-                            if (e.getClickCount() >= 2) {
-                                notifyOperationActivated(opEntry.operation());
-                            }
+                            firstClick = opEntry.operation();
+                            selectOperation(firstClick, true);
                         }
                     }
                 });

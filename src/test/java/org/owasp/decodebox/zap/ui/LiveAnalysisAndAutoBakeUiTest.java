@@ -91,6 +91,39 @@ class LiveAnalysisAndAutoBakeUiTest {
     }
 
     @Test
+    void startupRestoresOptionsLoadedAfterWorkbenchConstruction() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Swing display");
+        DecodeBoxParam param = new DecodeBoxParam();
+        DecodeBoxSdkController controller =
+                new DecodeBoxSdkController(param, new InspectableStubEngine());
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(() -> ref[0] = new DecodeBoxPanel(controller, null, null));
+        DecodeBoxPanel panel = ref[0];
+        try {
+            // ZAP creates the panel in hook(), then loads registered options before postInit().
+            ZapXmlConfiguration config = new ZapXmlConfiguration();
+            config.setProperty("decodebox.ui.inputWordWrap", true);
+            config.setProperty("decodebox.ui.outputWordWrap", false);
+            config.setProperty("decodebox.behavior.autoBake", false);
+            config.setProperty("decodebox.workspace.sidebarOpen", false);
+            config.setProperty("decodebox.workspace.recipeOpen", false);
+            param.load(config);
+            panel.startSdkInitialization();
+            waitUntil(() -> isPanelReady(panel), 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertTrue(panel.getInputArea().getLineWrap());
+                        assertFalse(panel.getOutputArea().getLineWrap());
+                        assertFalse(panel.getRecipePanel().isAutoBakeSelected());
+                        assertFalse(panel.isSidebarOpen());
+                        assertFalse(panel.isRecipePanelOpen());
+                    });
+        } finally {
+            SwingUtilities.invokeAndWait(panel::dispose);
+        }
+    }
+
+    @Test
     void shouldTriggerLiveInspectAfter220MsDebounceDiscardStaleAndClearOnEmpty() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Swing display");
 
@@ -287,6 +320,295 @@ class LiveAnalysisAndAutoBakeUiTest {
         } finally {
             SwingUtilities.invokeAndWait(panel::dispose);
         }
+    }
+
+    @Test
+    void largeAutoBakePublishesLatestDocumentWithoutDuplicatingTheOperation() throws Exception {
+        var engine = new InspectableStubEngine();
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    ref[0] = new DecodeBoxPanel(engine, null);
+                    ref[0].startSdkInitialization();
+                });
+        var panel = ref[0];
+        String large = "abcd".repeat(65536);
+        try {
+            waitUntil(() -> isPanelReady(panel), 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        panel.getInputArea().setText(large);
+                        assertTrue(panel.getOperationSelector().selectOperationById("from-base64"));
+                    });
+            waitUntil(() -> getOutputText(panel).endsWith(large), 5000);
+            waitUntil(() -> getShownInspection(panel) != null, 5000);
+            assertEquals(1, engine.operations.get());
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        panel.setOutputViewMode(
+                                org.owasp.decodebox.zap.model.OutputViewMode.HEXDUMP);
+                        panel.getInputArea().setText("next");
+                        panel.setOutputViewMode(org.owasp.decodebox.zap.model.OutputViewMode.TEXT);
+                        panel.runSelectedOperation();
+                    });
+            waitUntil(() -> getOutputText(panel).endsWith("next"), 5000);
+            waitUntil(() -> engine.inspectCount.get() == 2, 5000);
+            assertEquals(2, engine.operations.get());
+            assertEquals("args[strict=false]:next", getOutputText(panel));
+        } finally {
+            SwingUtilities.invokeAndWait(panel::dispose);
+        }
+    }
+
+    private static int editorY(DecodeBoxPanel panel) {
+        var workspace = panel.getCenterWorkspacePanel();
+        workspace.setSize(900, 600);
+        workspace.doLayout();
+        panel.getOperationControlBar().getParent().doLayout();
+        return panel.getRightEditorSplit().getY();
+    }
+
+    @Test
+    void keepsEditorStationaryAndDisablesPreviousResultsAcrossSlowAndCancelledEdits()
+            throws Exception {
+        var stub = new InspectableStubEngine();
+        var slow = new CompletableFuture<InspectResultInfo>();
+        var last = new CompletableFuture<InspectResultInfo>();
+        stub.queuedInspects.add(
+                CompletableFuture.completedFuture(
+                        sampleInspectResult("Base64", "first", "Finding", 64)));
+        stub.queuedInspects.add(slow);
+        stub.queuedInspects.add(last);
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    ref[0] = new DecodeBoxPanel(stub, null);
+                    ref[0].startSdkInitialization();
+                });
+        var panel = ref[0];
+        int[] y = new int[1];
+        try {
+            waitUntil(() -> isPanelReady(panel), 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        panel.getInputArea().setText("Zmlyc3Q=");
+                        assertEditorDirectlyBelowControls(panel);
+                    });
+            waitUntil(() -> getShownInspection(panel) != null, 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        y[0] = editorY(panel);
+                        var icons =
+                                findComponents(panel.getDetectionPanel(), JLabel.class).stream()
+                                        .filter(l -> l.getIcon() != null)
+                                        .toList();
+                        assertFalse(icons.isEmpty());
+                        var sizes = icons.stream().map(JLabel::getPreferredSize).toList();
+                        for (String edit : List.of("a", "ab", "abc", "YWJj")) {
+                            panel.getInputArea().setText(edit);
+                            assertEquals(y[0], editorY(panel));
+                            assertTrue(panel.getDetectionPanel().isStale());
+                            assertEquals(
+                                    sizes, icons.stream().map(JLabel::getPreferredSize).toList());
+                            assertEquals(null, panel.getDetectionPanel().getCurrentInspection());
+                            assertTrue(
+                                    findComponents(panel.getDetectionPanel(), JLabel.class).stream()
+                                            .anyMatch(l -> "STALE".equals(l.getText())));
+                            assertTrue(
+                                    findComponents(
+                                                    panel.getDetectionPanel(),
+                                                    javax.swing.JButton.class)
+                                            .stream()
+                                            .anyMatch(b -> !b.isEnabled()));
+                            assertNoIdentificationLabel(panel);
+                        }
+                    });
+            waitUntil(() -> stub.inspectCount.get() == 2, 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertEquals(y[0], editorY(panel));
+                        panel.getInputArea().setText("bGFzdA==");
+                        assertTrue(slow.isCancelled());
+                        assertEquals(y[0], editorY(panel));
+                    });
+            waitUntil(() -> stub.inspectCount.get() == 3, 2500);
+            last.complete(sampleInspectResult("Base64", "last", "Finding", 64));
+            waitUntil(() -> "last".equals(getOutputText(panel)), 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertEquals(y[0], editorY(panel));
+                        assertFalse(panel.getDetectionPanel().isStale());
+                        assertNoIdentificationLabel(panel);
+                        panel.getInputArea().setText("");
+                    });
+            SwingUtilities.invokeAndWait(() -> assertEditorDirectlyBelowControls(panel));
+        } finally {
+            SwingUtilities.invokeAndWait(panel::dispose);
+        }
+    }
+
+    @Test
+    void keepsSuggestionsOpenOnInspectionFailureAndRecoversWithoutReinspectingIdenticalBytes()
+            throws Exception {
+        var engine = new InspectableStubEngine();
+        var failure = new CompletableFuture<InspectResultInfo>();
+        engine.queuedInspects.add(
+                CompletableFuture.completedFuture(
+                        sampleInspectResult("Base64", "Hello", "Finding", 64)));
+        engine.queuedInspects.add(failure);
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    ref[0] = new DecodeBoxPanel(engine, null);
+                    ref[0].startSdkInitialization();
+                });
+        var panel = ref[0];
+        try {
+            waitUntil(() -> isPanelReady(panel), 2500);
+            SwingUtilities.invokeAndWait(() -> panel.getInputArea().setText("SGVsbG8="));
+            waitUntil(() -> getShownInspection(panel) != null, 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        panel.getDetectionPanel().setHintsExpanded(true);
+                        panel.getInputArea().setText("SGVsbG8=");
+                        assertTrue(panel.getDetectionPanel().isStale());
+                    });
+            waitUntil(() -> getShownInspection(panel) != null, 2500);
+            assertEquals(1, engine.inspectCount.get());
+            SwingUtilities.invokeAndWait(() -> panel.getInputArea().append("x"));
+            waitUntil(() -> engine.inspectCount.get() == 2, 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertTrue(panel.getDetectionPanel().isStale());
+                        assertTrue(
+                                SwingUtilities.isDescendingFrom(
+                                        panel.getSearchHintsPanel(), panel.getDetectionPanel()));
+                    });
+            failure.completeExceptionally(new IllegalArgumentException("fixture error"));
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertTrue(
+                                findComponents(panel.getDetectionPanel(), JLabel.class).stream()
+                                        .anyMatch(
+                                                l ->
+                                                        l.getText() != null
+                                                                && l.getText()
+                                                                        .contains(
+                                                                                "fixture error")));
+                        assertTrue(
+                                SwingUtilities.isDescendingFrom(
+                                        panel.getSearchHintsPanel(), panel.getDetectionPanel()));
+                        assertFalse(panel.getDetectionPanel().isStale());
+                        panel.runDetect();
+                    });
+            waitUntil(() -> getShownInspection(panel) != null, 2500);
+            assertEquals(3, engine.inspectCount.get());
+        } finally {
+            SwingUtilities.invokeAndWait(panel::dispose);
+        }
+    }
+
+    @Test
+    void measuringEmptyRecipeHelpDoesNotResizeTheDisplayedComponent() throws Exception {
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    DecodeBoxPanel panel = new DecodeBoxPanel(new InspectableStubEngine(), null);
+                    try {
+                        var help =
+                                findComponents(panel.getRecipePanel(), WrappedLabel.class).get(0);
+                        help.getParent().setSize(285, 200);
+                        help.setSize(247, 62);
+                        var size = help.getSize();
+                        for (int i = 0; i < 10; i++) {
+                            assertTrue(help.getPreferredSize().height > 0);
+                            help.getMaximumSize();
+                            assertEquals(size, help.getSize());
+                        }
+                    } finally {
+                        panel.dispose();
+                    }
+                });
+    }
+
+    @Test
+    void largeReplacementsBoundUndoHistoryAndKeepUndoAndRedoAvailable() throws Exception {
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    var area = new CodeEditorPane(true, "").getTextArea();
+                    var document = (javax.swing.text.AbstractDocument) area.getDocument();
+                    var history =
+                            java.util.Arrays.stream(document.getUndoableEditListeners())
+                                    .filter(javax.swing.undo.UndoManager.class::isInstance)
+                                    .map(javax.swing.undo.UndoManager.class::cast)
+                                    .findFirst()
+                                    .orElseThrow();
+                    int limit = history.getLimit();
+                    String large = "a".repeat(1024 * 1024);
+                    for (int i = 0; i < 6; i++) {
+                        area.setText(large + i);
+                        area.setText("");
+                    }
+                    history.undo();
+                    assertEquals(large + 5, area.getText());
+                    history.redo();
+                    assertEquals("", area.getText());
+                    int count = 0;
+                    while (history.canUndo()) {
+                        history.undo();
+                        count++;
+                    }
+                    assertTrue(count <= 4, "Old large documents retained in the undo stack");
+                    assertEquals(limit, history.getLimit());
+                    area.setText("");
+                    for (int i = 0; i < 12; i++) {
+                        area.append("x");
+                    }
+                    for (int i = 0; i < 12; i++) {
+                        history.undo();
+                    }
+                    assertEquals("", area.getText());
+                });
+    }
+
+    @Test
+    void wrappedLongLinesBoundDocumentReadsAndRemainSelectableAfterEdits() throws Exception {
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    var pane = new CodeEditorPane(true, "");
+                    var area = pane.getTextArea();
+                    pane.setWordWrap(true);
+                    int[] largest = new int[1];
+                    area.setDocument(
+                            new javax.swing.text.PlainDocument() {
+                                @Override
+                                public void getText(
+                                        int offset, int length, javax.swing.text.Segment segment)
+                                        throws javax.swing.text.BadLocationException {
+                                    largest[0] = Math.max(largest[0], length);
+                                    super.getText(offset, length, segment);
+                                }
+                            });
+                    String text = "Ab12".repeat(65536);
+                    area.setSize(640, 200);
+                    area.setText(text);
+                    largest[0] = 0;
+                    area.setSize(620, 200);
+                    assertTrue(area.getPreferredSize().height > 200);
+                    assertTrue(
+                            largest[0] > 0 && largest[0] <= 4096,
+                            "Longest layout read: " + largest[0]);
+                    area.replaceRange("cd", 1, 3);
+                    area.select(0, 4);
+                    assertEquals("Acd2", area.getSelectedText());
+                    assertEquals(text.length(), area.getDocument().getLength());
+                    pane.setShowLineNumbers(false);
+                    pane.setWordWrap(false);
+                    assertTrue(area.getPreferredSize().width > 620);
+                    pane.setWordWrap(true);
+                    pane.setShowLineNumbers(true);
+                    assertTrue(area.getPreferredSize().height > 200);
+                    assertNotNull(pane.getScrollPane().getRowHeader().getView());
+                });
     }
 
     private static void assertNoIdentificationLabel(DecodeBoxPanel panel) {
@@ -588,6 +910,7 @@ class LiveAnalysisAndAutoBakeUiTest {
 
     private static final class InspectableStubEngine implements DecodeBoxEngine {
 
+        final AtomicInteger operations = new AtomicInteger();
         final AtomicInteger inspectCount = new AtomicInteger();
         final List<CompletableFuture<InspectResultInfo>> queuedInspects =
                 new CopyOnWriteArrayList<>();
@@ -643,6 +966,7 @@ class LiveAnalysisAndAutoBakeUiTest {
         @Override
         public CompletableFuture<BakeResultInfo> executeOperation(
                 String operationId, byte[] inputBytes, Map<String, Object> args) {
+            operations.incrementAndGet();
             String input = new String(inputBytes, StandardCharsets.UTF_8);
             Object strictVal =
                     args != null ? args.getOrDefault("strict", Boolean.FALSE) : Boolean.FALSE;

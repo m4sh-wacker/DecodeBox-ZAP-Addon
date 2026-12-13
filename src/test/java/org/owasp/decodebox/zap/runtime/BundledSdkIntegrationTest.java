@@ -179,6 +179,31 @@ class BundledSdkIntegrationTest {
     }
 
     @Test
+    void preservesAllByteValuesAndDistinguishesManualDecodeFromSdkLayerRanking() {
+        try (var engine = new GraalJsDecodeBoxEngine()) {
+            byte[] bytes = new byte[256];
+            for (int i = 0; i < bytes.length; i++) {
+                bytes[i] = (byte) i;
+            }
+            String encoded = execute(engine, "to-base64", bytes);
+            var decoded =
+                    engine.executeOperation("from-base64", encoded.getBytes(UTF_8), Map.of())
+                            .join();
+            org.junit.jupiter.api.Assertions.assertArrayEquals(
+                    bytes, decoded.getPayload().getRawBytes());
+            byte[] ambiguous = "dXNlcj00Mg==".getBytes(UTF_8);
+            assertEquals("user=42", execute(engine, "from-base64", ambiguous));
+            var chain = engine.inspect(ambiguous, 5).join().chain();
+            assertEquals("user=42", chain.get(1).getPayload().getText());
+            assertEquals("Quoted printable", chain.get(2).getFormat());
+            assertEquals("userB", chain.get(2).getPayload().getText());
+            assertEquals(
+                    "user=42",
+                    engine.inspect(ambiguous, 1).join().chain().get(1).getPayload().getText());
+        }
+    }
+
+    @Test
     void supportsJavaProviderArgumentsAndByteConversions() {
         try (var engine = new GraalJsDecodeBoxEngine()) {
             var mac =

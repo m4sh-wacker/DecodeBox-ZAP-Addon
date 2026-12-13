@@ -40,13 +40,17 @@ import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
@@ -70,6 +74,8 @@ import javax.swing.TransferHandler;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.PlainDocument;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.owasp.decodebox.zap.DecodeBoxMessages;
@@ -243,7 +249,34 @@ public class DecodeBoxPanel extends AbstractPanel {
     private transient DecodedPayload currentOutputPayload;
     private transient String currentErrorMessage;
     private transient double lastDurationMs = -1.0;
-    private transient byte[] lastInspectionInputBytes;
+    // Owned by the EDT. One encoding per edit, shared by metrics and all SDK submissions.
+    private transient byte[] encodedInput;
+    private transient IllegalArgumentException encodingError;
+    private transient boolean blankInput = true;
+    private transient byte[] inspectionInput;
+    private transient int inspectionDepth;
+    private transient long inspectionGeneration;
+    private transient CompletableFuture<InspectResultInfo> pendingInspection;
+    private transient CompletableFuture<CtfReportInfo> pendingHints;
+    private transient CompletableFuture<BakeResultInfo> pendingBake;
+    private transient boolean bakedSinceEdit;
+    private static final int LARGE_DOCUMENT = 64 * 1024;
+    private transient CompletableFuture<PlainDocument> pendingRender;
+    // Large alternate views can be requested faster than they can be formatted. Only
+    // the latest pending view is useful. Release the worker when no longer needed.
+    private final transient ThreadPoolExecutor renderWorker =
+            new ThreadPoolExecutor(
+                    0,
+                    1,
+                    10,
+                    TimeUnit.SECONDS,
+                    new ArrayBlockingQueue<>(1),
+                    task -> {
+                        Thread thread = new Thread(task, "DecodeBox-Output");
+                        thread.setDaemon(true);
+                        return thread;
+                    },
+                    new ThreadPoolExecutor.DiscardOldestPolicy());
     private int currentDecodeDepth = DecodeBoxUiPreferences.DEFAULT_DECODE_DEPTH;
     private ExecutionMode executionMode = ExecutionMode.NONE;
     private boolean sdkReady;
@@ -871,7 +904,7 @@ public class DecodeBoxPanel extends AbstractPanel {
             controller.updateUiPreferences(activePreferences.withAutoBakeEnabled(enabled), true);
         }
         updateAutoBakeVisuals();
-        if (enabled && sdkReady && !inputEditorPane.getTextArea().getText().isEmpty()) {
+        if (enabled && sdkReady && getInputArea().getDocument().getLength() > 0) {
             if (shouldExecuteSingleOperation()) {
                 executeSelectedOperation(true);
             } else if (recipePanel.getStepCount() > 0) {
@@ -927,9 +960,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         if (!sdkReady) {
             return;
         }
-        debounceTimer.stop();
-        String text = getInputArea().getText();
-        if (text == null || text.isEmpty()) {
+        if (getInputArea().getDocument().getLength() == 0) {
             detectionPanel.clear();
             return;
         }
@@ -948,7 +979,7 @@ public class DecodeBoxPanel extends AbstractPanel {
             return;
         }
         currentDecodeDepth = nextDepth;
-        if (sdkReady && !getInputArea().getText().isEmpty()) {
+        if (sdkReady && getInputArea().getDocument().getLength() > 0) {
             triggerLiveInspect(currentDecodeDepth, true);
         }
     }
@@ -1127,9 +1158,8 @@ public class DecodeBoxPanel extends AbstractPanel {
             return;
         }
         debounceTimer.stop();
-        analysisSeq.incrementAndGet();
+        cancelAnalysis();
         cancelPendingBakeState();
-        hintsSeq.incrementAndGet();
         currentDecodeDepth = activePreferences.defaultDecodeDepth();
 
         if (outputMaximised) {
@@ -1142,6 +1172,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         operationControlBar.setOperation(null);
         recipePanel.clearRecipe();
         detectionPanel.clear();
+        inspectionInput = null;
         clearOutput();
 
         suppressInputEvents = true;
@@ -1200,14 +1231,17 @@ public class DecodeBoxPanel extends AbstractPanel {
 
     public void dispose() {
         disposed = true;
+        cancelPendingRender();
+        renderWorker.shutdownNow();
         debounceTimer.stop();
         if (configSaveTimer.isRunning()) {
             configSaveTimer.stop();
             controller.getParam().saveImmediately();
         }
-        analysisSeq.incrementAndGet();
+        cancelAnalysis();
         cancelPendingBakeState();
-        hintsSeq.incrementAndGet();
+        encodedInput = null;
+        inspectionInput = null;
         controller.removeStateListener(controllerListener);
         controller.removePreferencesListener(preferencesListener);
         UIManager.removePropertyChangeListener(lafListener);
@@ -1270,6 +1304,19 @@ public class DecodeBoxPanel extends AbstractPanel {
             return;
         }
         if (snap.status() == DecodeBoxSdkController.Status.LOADING) {
+            // ZAP loads registered options after hook() constructs the panel, before postInit().
+            DecodeBoxParam param = controller.getParam();
+            DecodeBoxUiPreferences saved = controller.getUiPreferences();
+            if (!saved.equals(activePreferences)) {
+                applyPreferences(saved);
+            }
+            if (sidebarOpen != param.isSidebarOpen()
+                    || recipePanelOpen != param.isRecipePanelOpen()) {
+                sidebarOpen = param.isSidebarOpen();
+                recipePanelOpen = param.isRecipePanelOpen();
+                applyActivityAndLayoutState(false);
+            }
+            operationSelector.setPersonalLists(param.getFavourites(), param.getRecentOperations());
             cancelPendingBakeState();
             sdkReady = false;
             recipePanel.setSdkReady(false);
@@ -1351,20 +1398,9 @@ public class DecodeBoxPanel extends AbstractPanel {
 
             boolean hadPendingImport = pendingExternalImport;
             pendingExternalImport = false;
-            String existingInput = getInputArea().getText();
-            if (existingInput != null && !existingInput.isEmpty()) {
-                if (activePreferences.liveDetectionEnabled()) {
-                    triggerLiveInspect(currentDecodeDepth, false);
-                }
-                if (detectionPanel.isHintsExpanded()) {
-                    runHintsSearch();
-                } else if (!hadPendingImport && isAutoBakeEnabled()) {
-                    if (shouldExecuteSingleOperation()) {
-                        executeSelectedOperation(true);
-                    } else if (recipePanel.getStepCount() > 0) {
-                        submitRecipeBake(true, null);
-                    }
-                }
+            if (getInputArea().getDocument().getLength() > 0) {
+                debounceTimer.stop();
+                processInput(!hadPendingImport);
             }
         }
     }
@@ -1399,9 +1435,9 @@ public class DecodeBoxPanel extends AbstractPanel {
         inputEncodingCombo.addActionListener(
                 e -> {
                     statusEncodingLabel.setText(getInputEncoding().label());
-                    updateInputMetrics();
                     if (!suppressInputEvents) {
-                        onEncodingChanged();
+                        updateInputMetrics();
+                        inputChanged(true);
                     }
                 });
 
@@ -1431,11 +1467,7 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         openFileInputBtn.addActionListener(e -> openFileIntoInput());
         copyInputBtn.addActionListener(e -> copyToClipboard(getInputArea().getText()));
-        clearInputBtn.addActionListener(
-                e -> {
-                    getInputArea().setText("");
-                    updateInputMetrics();
-                });
+        clearInputBtn.addActionListener(e -> getInputArea().setText(""));
 
         operationSelector.addSelectionListener(
                 op -> {
@@ -1458,8 +1490,9 @@ public class DecodeBoxPanel extends AbstractPanel {
                     executionMode = ExecutionMode.SINGLE_OPERATION;
                     updateActionStates();
 
-                    String raw = getInputArea().getText();
-                    if (sdkReady && raw != null && !raw.isEmpty() && !op.isFlowControl()) {
+                    if (sdkReady
+                            && getInputArea().getDocument().getLength() > 0
+                            && !op.isFlowControl()) {
                         if (isAutoBakeEnabled()) {
                             executeSelectedOperation(true);
                         } else if (currentOutputPayload != null || currentErrorMessage != null) {
@@ -1510,7 +1543,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                     if (sdkReady
                             && isAutoBakeEnabled()
                             && shouldExecuteSingleOperation()
-                            && !getInputArea().getText().isEmpty()) {
+                            && getInputArea().getDocument().getLength() > 0) {
                         executeSelectedOperation(true);
                     } else if (currentOutputPayload != null || currentErrorMessage != null) {
                         markOutputStale(true);
@@ -1562,6 +1595,8 @@ public class DecodeBoxPanel extends AbstractPanel {
                     operationControlBar.setHintsActive(open);
                     if (open) {
                         runHintsSearch();
+                    } else {
+                        cancelHints();
                     }
                 });
         detectionPanel.setOnLayerSelected(
@@ -1572,6 +1607,8 @@ public class DecodeBoxPanel extends AbstractPanel {
                 });
         detectionPanel.setOnDismissed(
                 () -> {
+                    cancelAnalysis();
+                    inspectionInput = null;
                     operationControlBar.setHintsActive(false);
                     if (recipePanel.getStepCount() == 0 && outputFromDetection) {
                         clearOutput();
@@ -1778,7 +1815,9 @@ public class DecodeBoxPanel extends AbstractPanel {
                         Math.max(
                                 MIN_SIDEBAR_WIDTH,
                                 Math.min(lastSidebarDividerLocation, maxSidebar));
-                outerMainSplit.setDividerLocation(clampedSidebar);
+                if (outerMainSplit.getDividerLocation() != clampedSidebar) {
+                    outerMainSplit.setDividerLocation(clampedSidebar);
+                }
                 outerMainSplit.doLayout();
                 remAfterSidebar = Math.max(320, totalWidth - clampedSidebar - 4);
             } else {
@@ -1797,13 +1836,12 @@ public class DecodeBoxPanel extends AbstractPanel {
                 int clampedRecipe =
                         Math.max(MIN_RECIPE_WIDTH, Math.min(lastRecipeWidth, maxRecipe));
                 int dividerPos = Math.max(MIN_IO_WIDTH, remAfterSidebar - clampedRecipe - 4);
-                recipeAndIoSplit.setDividerLocation(dividerPos);
+                if (recipeAndIoSplit.getDividerLocation() != dividerPos) {
+                    recipeAndIoSplit.setDividerLocation(dividerPos);
+                }
             }
             recipeAndIoSplit.doLayout();
             applyResponsiveHeaderAndStatusWidth(totalWidth);
-            operationControlBar.invalidate();
-            centerWorkspacePanel.invalidate();
-            centerWorkspacePanel.validate();
             centerWorkspacePanel.doLayout();
 
             int vH = rightEditorSplit.getHeight();
@@ -1867,14 +1905,13 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         if (recipePanel.getStepCount() == 0) {
             if (isAutoBakeEnabled()) {
-                if (shouldExecuteSingleOperation() && !getInputArea().getText().isEmpty()) {
+                if (shouldExecuteSingleOperation()
+                        && getInputArea().getDocument().getLength() > 0) {
                     executeSelectedOperation(true);
                     return;
                 }
                 InspectResultInfo activeInsp = detectionPanel.getCurrentInspection();
-                String raw = getInputArea().getText();
-                if (raw != null
-                        && !raw.trim().isEmpty()
+                if (!blankInput
                         && activeInsp != null
                         && activeInsp.hasDecodedLayers()
                         && !detectionPanel.isDismissed()) {
@@ -1888,8 +1925,7 @@ public class DecodeBoxPanel extends AbstractPanel {
             return;
         }
 
-        String raw = getInputArea().getText();
-        if (raw == null || raw.isEmpty()) {
+        if (getInputArea().getDocument().getLength() == 0) {
             if (isAutoBakeEnabled()) {
                 clearOutput();
             } else if (currentOutputPayload != null || currentErrorMessage != null) {
@@ -1907,92 +1943,112 @@ public class DecodeBoxPanel extends AbstractPanel {
         }
     }
 
-    private void onInputEditedOrReplaced() {
-        updateInputMetrics();
-        long aSeq = analysisSeq.incrementAndGet();
-        cancelPendingBakeState();
-        hintsSeq.incrementAndGet();
-        currentDecodeDepth = activePreferences.defaultDecodeDepth();
-        debounceTimer.stop();
-
-        String raw = getInputArea().getText();
-        if (raw == null || raw.trim().isEmpty()) {
-            detectionPanel.clear();
-            if (detectionPanel.isHintsExpanded()) {
-                searchHintsPanel.showEmpty();
-            }
-            if (isAutoBakeEnabled()) {
-                clearOutput();
-            } else if (currentOutputPayload != null || currentErrorMessage != null) {
-                markOutputStale(true);
-            }
-            updateStatusBarText();
-            return;
+    private void cancelAnalysis() {
+        analysisSeq.incrementAndGet();
+        if (pendingInspection != null) {
+            pendingInspection.cancel(false);
+            pendingInspection = null;
+            inspectionInput = null;
         }
-
-        if (!isAutoBakeEnabled() && (currentOutputPayload != null || currentErrorMessage != null)) {
-            markOutputStale(true);
-        }
-        detectionPanel.invalidateInspection();
-        updateStatusBarText();
-        // Keep exact 220 ms debounce matching DecodeBox useAnalysis.ts.
-        debounceTimer.setActionCommand(String.valueOf(aSeq));
-        debounceTimer.restart();
+        cancelHints();
     }
 
-    private void onEncodingChanged() {
-        analysisSeq.incrementAndGet();
-        cancelPendingBakeState();
+    private void cancelHints() {
         hintsSeq.incrementAndGet();
-        debounceTimer.stop();
+        if (pendingHints != null) {
+            pendingHints.cancel(false);
+            pendingHints = null;
+        }
+    }
 
-        String raw = getInputArea().getText();
-        if (raw == null || raw.trim().isEmpty()) {
-            detectionPanel.clear();
-            updateStatusBarText();
+    private void onInputEditedOrReplaced() {
+        currentDecodeDepth = activePreferences.defaultDecodeDepth();
+        encodedInput = null;
+        encodingError = null;
+        // Do not read and encode a large document on every keystroke.
+        if (getInputArea().getDocument().getLength() < LARGE_DOCUMENT) {
+            updateInputMetrics();
+        } else {
+            blankInput = false;
+        }
+        inputChanged(false);
+    }
+
+    private void inputChanged(boolean immediate) {
+        cancelAnalysis();
+        cancelPendingBakeState();
+        bakedSinceEdit = false;
+        debounceTimer.stop();
+        if (currentOutputPayload != null || currentErrorMessage != null) {
+            markOutputStale(true);
+        }
+        if (detectionPanel.isHintsExpanded() && searchHintsPanel.getCurrentReport() != null) {
+            searchHintsPanel.showEmpty();
+        }
+        updateStatusBarText();
+        if (blankInput) {
+            // setText and replaceSelection deliver a removal followed by an insertion.
+            // Only a genuinely empty document should collapse the previous result.
+            long edit = analysisSeq.get();
+            SwingUtilities.invokeLater(
+                    () -> {
+                        if (!disposed && edit == analysisSeq.get() && blankInput) {
+                            clearEmptyInput();
+                        }
+                    });
             return;
         }
         detectionPanel.invalidateInspection();
+        if (immediate) {
+            onDebounceFired();
+        } else {
+            debounceTimer.restart();
+        }
+    }
+
+    private void clearEmptyInput() {
+        inspectionInput = null;
+        detectionPanel.clear();
+        if (detectionPanel.isHintsExpanded()) {
+            searchHintsPanel.showEmpty();
+        }
+        if (isAutoBakeEnabled()) {
+            clearOutput();
+        }
         updateStatusBarText();
-        if (!isAutoBakeEnabled() && (currentOutputPayload != null || currentErrorMessage != null)) {
-            markOutputStale(true);
-        }
-        if (sdkReady && activePreferences.liveDetectionEnabled()) {
-            triggerLiveInspect(currentDecodeDepth, false);
-        }
-        if (sdkReady && detectionPanel.isHintsExpanded()) {
-            runHintsSearch();
-        }
-        if (sdkReady && isAutoBakeEnabled()) {
-            if (shouldExecuteSingleOperation()) {
-                executeSelectedOperation(true);
-            } else if (recipePanel.getStepCount() > 0) {
-                submitRecipeBake(true, null);
-            }
-        }
     }
 
     private void onDebounceFired() {
-        if (disposed || !sdkReady) {
+        if (disposed) {
             return;
         }
-        String raw = getInputArea().getText();
-        if (raw == null || raw.trim().isEmpty()) {
-            detectionPanel.clear();
-            return;
+        if (encodedInput == null && encodingError == null) {
+            updateInputMetrics();
         }
-        if (activePreferences.liveDetectionEnabled()) {
-            triggerLiveInspect(currentDecodeDepth, false);
+        if (blankInput) {
+            clearEmptyInput();
+        } else if (sdkReady) {
+            processInput(!bakedSinceEdit);
         }
-        if (detectionPanel.isHintsExpanded()) {
-            runHintsSearch();
-        }
-        if (isAutoBakeEnabled()) {
+    }
+
+    private void processInput(boolean autoBake) {
+        // The SDK worker is serialized. Give requested output priority over background analysis.
+        if (autoBake && isAutoBakeEnabled()) {
             if (shouldExecuteSingleOperation()) {
                 executeSelectedOperation(true);
             } else if (recipePanel.getStepCount() > 0) {
                 submitRecipeBake(true, null);
             }
+        }
+        if (activePreferences.liveDetectionEnabled()) {
+            triggerLiveInspect(currentDecodeDepth, false);
+        } else if (detectionPanel.isStale()) {
+            detectionPanel.clear();
+            inspectionInput = null;
+        }
+        if (detectionPanel.isHintsExpanded()) {
+            runHintsSearch();
         }
     }
 
@@ -2016,7 +2072,9 @@ public class DecodeBoxPanel extends AbstractPanel {
             return;
         }
 
-        long token = bakeSeq.incrementAndGet();
+        cancelPendingBakeState();
+        bakedSinceEdit = true;
+        long token = bakeSeq.get();
         long expectedGen =
                 engine instanceof GraalJsDecodeBoxEngine gj ? gj.getRuntimeGeneration() : 0L;
         bakeBusy = true;
@@ -2027,6 +2085,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                 coalesced
                         ? engine.submitLiveBake(op.getId(), inputBytes, args)
                         : engine.executeOperation(op.getId(), inputBytes, args);
+        pendingBake = future;
         future.whenComplete(
                 (result, error) ->
                         SwingUtilities.invokeLater(
@@ -2041,22 +2100,46 @@ public class DecodeBoxPanel extends AbstractPanel {
         try {
             inputBytes = encodeCurrentInput();
         } catch (IllegalArgumentException ex) {
+            inspectionInput = null;
             detectionPanel.showError(ex.getMessage());
             return;
         }
 
-        long token = analysisSeq.incrementAndGet();
         long expectedGen =
                 engine instanceof GraalJsDecodeBoxEngine gj ? gj.getRuntimeGeneration() : 0L;
+        if (!manual
+                && inspectionDepth == depth
+                && inspectionGeneration == expectedGen
+                && Arrays.equals(inputBytes, inspectionInput)) {
+            if (pendingInspection != null) {
+                return;
+            }
+            InspectResultInfo previous = detectionPanel.previousInspection();
+            if (previous != null) {
+                showInspectionResult(previous);
+                return;
+            }
+        }
+        long token = analysisSeq.incrementAndGet();
+        if (pendingInspection != null) {
+            pendingInspection.cancel(false);
+        }
+        inspectionInput = inputBytes;
+        inspectionDepth = depth;
+        inspectionGeneration = expectedGen;
 
         CompletableFuture<InspectResultInfo> fut =
                 manual
                         ? engine.inspect(inputBytes, depth)
                         : engine.submitLiveInspect(inputBytes, depth);
+        pendingInspection = fut;
         fut.whenComplete(
                 (result, error) ->
                         SwingUtilities.invokeLater(
                                 () -> {
+                                    if (pendingInspection == fut) {
+                                        pendingInspection = null;
+                                    }
                                     if (disposed
                                             || token != analysisSeq.get()
                                             || (engine instanceof GraalJsDecodeBoxEngine gj
@@ -2064,27 +2147,31 @@ public class DecodeBoxPanel extends AbstractPanel {
                                         return;
                                     }
                                     if (error != null) {
+                                        inspectionInput = null;
                                         Throwable cause = unwrapCause(error);
                                         if (!(cause instanceof CancellationException)) {
                                             detectionPanel.showError(cause.getMessage());
+                                        } else if (detectionPanel.isStale()) {
+                                            detectionPanel.clear();
                                         }
                                         return;
                                     }
-                                    lastInspectionInputBytes = inputBytes;
-                                    detectionPanel.showInspection(result);
-                                    if (recipePanel.getStepCount() == 0
-                                            && !shouldExecuteSingleOperation()) {
-                                        updateOutputFromDetection(result, null);
-                                    }
+                                    showInspectionResult(result);
                                 }));
+    }
+
+    private void showInspectionResult(InspectResultInfo result) {
+        detectionPanel.showInspection(result);
+        if (recipePanel.getStepCount() == 0 && !shouldExecuteSingleOperation()) {
+            updateOutputFromDetection(result, null);
+        }
     }
 
     private void runHintsSearch() {
         if (disposed) {
             return;
         }
-        String raw = getInputArea().getText();
-        if (raw == null || raw.trim().isEmpty()) {
+        if (blankInput) {
             searchHintsPanel.showEmpty();
             return;
         }
@@ -2099,34 +2186,35 @@ public class DecodeBoxPanel extends AbstractPanel {
             searchHintsPanel.showError(ex.getMessage());
             return;
         }
-        long token = hintsSeq.incrementAndGet();
+        cancelHints();
+        long token = hintsSeq.get();
         long expectedGen =
                 engine instanceof GraalJsDecodeBoxEngine gj ? gj.getRuntimeGeneration() : 0L;
         searchHintsPanel.showWorking();
-        engine.hints(inputBytes, searchHintsPanel.getFormatPrefix())
-                .whenComplete(
-                        (report, error) ->
-                                SwingUtilities.invokeLater(
-                                        () -> {
-                                            if (disposed
-                                                    || token != hintsSeq.get()
-                                                    || (engine instanceof GraalJsDecodeBoxEngine gj
-                                                            && gj.getRuntimeGeneration()
-                                                                    != expectedGen)) {
-                                                return;
-                                            }
-                                            if (error != null) {
-                                                Throwable cause = unwrapCause(error);
-                                                if (!(cause instanceof CancellationException)) {
-                                                    searchHintsPanel.showError(cause.getMessage());
-                                                }
-                                                return;
-                                            }
-                                            searchHintsPanel.showReport(
-                                                    report != null
-                                                            ? report
-                                                            : CtfReportInfo.empty());
-                                        }));
+        pendingHints = engine.hints(inputBytes, searchHintsPanel.getFormatPrefix());
+        pendingHints.whenComplete(
+                (report, error) ->
+                        SwingUtilities.invokeLater(
+                                () -> {
+                                    if (token == hintsSeq.get()) {
+                                        pendingHints = null;
+                                    }
+                                    if (disposed
+                                            || token != hintsSeq.get()
+                                            || (engine instanceof GraalJsDecodeBoxEngine gj
+                                                    && gj.getRuntimeGeneration() != expectedGen)) {
+                                        return;
+                                    }
+                                    if (error != null) {
+                                        Throwable cause = unwrapCause(error);
+                                        if (!(cause instanceof CancellationException)) {
+                                            searchHintsPanel.showError(cause.getMessage());
+                                        }
+                                        return;
+                                    }
+                                    searchHintsPanel.showReport(
+                                            report != null ? report : CtfReportInfo.empty());
+                                }));
     }
 
     private void submitRecipeBake(boolean coalesced, Integer explicitStepLimit) {
@@ -2146,7 +2234,9 @@ public class DecodeBoxPanel extends AbstractPanel {
             return;
         }
 
-        long token = bakeSeq.incrementAndGet();
+        cancelPendingBakeState();
+        bakedSinceEdit = true;
+        long token = bakeSeq.get();
         long expectedGen =
                 engine instanceof GraalJsDecodeBoxEngine gj ? gj.getRuntimeGeneration() : 0L;
         bakeBusy = true;
@@ -2159,6 +2249,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                         ? engine.submitLiveBake(inputBytes, plan.stepsToRun())
                         : engine.bake(inputBytes, plan.stepsToRun());
 
+        pendingBake = future;
         future.whenComplete(
                 (result, error) ->
                         SwingUtilities.invokeLater(
@@ -2173,6 +2264,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                         && gj.getRuntimeGeneration() != expectedGen)) {
             return;
         }
+        pendingBake = null;
         bakeBusy = false;
         recipePanel.setRunning(false);
         updateActionStates();
@@ -2257,30 +2349,10 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         recipePanel.setSteps(steps);
 
-        byte[] targetInput = null;
-        try {
-            targetInput = encodeCurrentInput();
-        } catch (IllegalArgumentException ex) {
-            targetInput = lastInspectionInputBytes;
+        // setSteps notifies onRecipeChanged, which already submits when Auto Bake is on.
+        if (!isAutoBakeEnabled()) {
+            submitRecipeBake(false, null);
         }
-        if (targetInput == null) {
-            return;
-        }
-
-        long token = bakeSeq.incrementAndGet();
-        long expectedGen =
-                engine instanceof GraalJsDecodeBoxEngine gj ? gj.getRuntimeGeneration() : 0L;
-        bakeBusy = true;
-        recipePanel.setRunning(true);
-        recipePanel.setPausedBeforeStep(null);
-        recipePanel.setStepError(null, null);
-        updateActionStates();
-        updateStatusBarText();
-        engine.bake(targetInput, recipePanel.getSteps())
-                .whenComplete(
-                        (res, err) ->
-                                SwingUtilities.invokeLater(
-                                        () -> finishBakeRequest(token, expectedGen, res, err)));
     }
 
     private void moveOutputToInput() {
@@ -2303,7 +2375,6 @@ public class DecodeBoxPanel extends AbstractPanel {
             suppressInputEvents = false;
         }
         statusEncodingLabel.setText(getInputEncoding().label());
-        updateInputMetrics();
         onInputEditedOrReplaced();
     }
 
@@ -2382,7 +2453,15 @@ public class DecodeBoxPanel extends AbstractPanel {
         return maximiseOutputButton;
     }
 
+    private void cancelPendingRender() {
+        if (pendingRender != null) {
+            pendingRender.cancel(false);
+            pendingRender = null;
+        }
+    }
+
     private void clearOutput() {
+        cancelPendingRender();
         currentOutputPayload = null;
         currentErrorMessage = null;
         outputFromDetection = false;
@@ -2403,6 +2482,7 @@ public class DecodeBoxPanel extends AbstractPanel {
     }
 
     private void renderOutput() {
+        cancelPendingRender();
         DecodeBoxTheme t = activeTheme;
         if (currentErrorMessage != null) {
             outputWatermarkPanel.setVisible(false);
@@ -2434,19 +2514,57 @@ public class DecodeBoxPanel extends AbstractPanel {
         }
 
         outputWatermarkPanel.setVisible(false);
-        OutputViewMode mode = (OutputViewMode) outputViewCombo.getSelectedItem();
-        if (mode == null) {
-            mode = OutputViewMode.AUTO;
+        OutputViewMode selected = (OutputViewMode) outputViewCombo.getSelectedItem();
+        OutputViewMode mode = selected == null ? OutputViewMode.AUTO : selected;
+        DecodedPayload payload = currentOutputPayload;
+        if (payload.getByteLength() >= LARGE_DOCUMENT) {
+            // Build the detached document on a worker. Only install it if the payload and
+            // requested view are still current. Never mutate a displayed document off the EDT.
+            CompletableFuture<PlainDocument> render =
+                    CompletableFuture.supplyAsync(
+                            () -> {
+                                PlainDocument document = new PlainDocument();
+                                document.putProperty(PlainDocument.tabSizeAttribute, 2);
+                                try {
+                                    document.insertString(0, formatOutput(payload, mode), null);
+                                } catch (BadLocationException ex) {
+                                    throw new IllegalStateException(ex);
+                                }
+                                return document;
+                            },
+                            renderWorker);
+            pendingRender = render;
+            render.whenCompleteAsync(
+                    (document, error) -> {
+                        if (disposed
+                                || pendingRender != render
+                                || payload != currentOutputPayload) {
+                            return;
+                        }
+                        pendingRender = null;
+                        if (error != null) {
+                            showOutputError(unwrapCause(error));
+                            return;
+                        }
+                        getOutputArea().setDocument(document);
+                        finishOutput(mode);
+                    },
+                    SwingUtilities::invokeLater);
+            return;
         }
+        getOutputArea().setText(formatOutput(payload, mode));
+        finishOutput(mode);
+    }
 
-        String rendered = currentOutputPayload.render(mode);
-        if ((mode == OutputViewMode.AUTO || mode == OutputViewMode.TEXT)
-                && !currentOutputPayload.isBinary()
-                && currentOutputPayload.isJsonText()) {
-            rendered = prettyPrintJsonIfValid(rendered);
-        }
+    private static String formatOutput(DecodedPayload payload, OutputViewMode mode) {
+        String rendered = payload.render(mode);
+        return (mode == OutputViewMode.AUTO || mode == OutputViewMode.TEXT) && payload.isJsonText()
+                ? prettyPrintJsonIfValid(rendered)
+                : rendered;
+    }
 
-        getOutputArea().setText(rendered);
+    private void finishOutput(OutputViewMode mode) {
+        DecodeBoxTheme t = activeTheme;
         getOutputArea().setCaretPosition(0);
 
         String typeLabel =
@@ -2460,7 +2578,9 @@ public class DecodeBoxPanel extends AbstractPanel {
                 DecodeBoxMessages.get(
                         "decodebox.input.meta",
                         PayloadCodec.formatByteSize(currentOutputPayload.getByteLength()),
-                        PayloadCodec.countLines(rendered)));
+                        getOutputArea().getDocument().getLength() == 0
+                                ? 0
+                                : getOutputArea().getLineCount()));
 
         if (currentOutputPayload.isBinary()) {
             String activeView =
@@ -2506,30 +2626,39 @@ public class DecodeBoxPanel extends AbstractPanel {
     }
 
     private byte[] encodeCurrentInput() {
-        return PayloadCodec.encodeInput(getInputArea().getText(), getInputEncoding());
+        if (encodedInput == null && encodingError == null) {
+            updateInputMetrics();
+        }
+        if (encodingError != null) {
+            throw encodingError;
+        }
+        return encodedInput;
     }
 
     private void updateInputMetrics() {
         String text = getInputArea().getText();
-        int lines = PayloadCodec.countLines(text);
+        blankInput = text.chars().allMatch(c -> c <= ' ');
+        encodedInput = null;
+        encodingError = null;
         String byteSummary;
         try {
-            byte[] encoded = encodeCurrentInput();
-            byteSummary = PayloadCodec.formatByteSize(encoded.length);
+            encodedInput = PayloadCodec.encodeInput(text, getInputEncoding());
+            byteSummary = PayloadCodec.formatByteSize(encodedInput.length);
         } catch (IllegalArgumentException invalid) {
+            encodingError = invalid;
             byteSummary = text.length() + " chars (invalid " + getInputEncoding().label() + ")";
         }
+        int lines = text.isEmpty() ? 0 : getInputArea().getLineCount();
         inputMetaLabel.setText(DecodeBoxMessages.get("decodebox.input.meta", byteSummary, lines));
         updateIoStatus();
     }
 
     private void updateIoStatus() {
-        String inText;
-        try {
-            inText = PayloadCodec.formatByteSize(encodeCurrentInput().length);
-        } catch (IllegalArgumentException ex) {
-            inText = "invalid";
-        }
+        String inText =
+                encodingError == null
+                        ? PayloadCodec.formatByteSize(
+                                encodedInput == null ? 0 : encodedInput.length)
+                        : "invalid";
         String outText =
                 currentOutputPayload == null
                         ? "0 bytes"
@@ -2544,6 +2673,10 @@ public class DecodeBoxPanel extends AbstractPanel {
 
     private void cancelPendingBakeState() {
         bakeSeq.incrementAndGet();
+        if (pendingBake != null) {
+            pendingBake.cancel(false);
+            pendingBake = null;
+        }
         if (bakeBusy) {
             bakeBusy = false;
             recipePanel.setRunning(false);

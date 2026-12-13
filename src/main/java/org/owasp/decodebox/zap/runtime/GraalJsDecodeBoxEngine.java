@@ -266,24 +266,23 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
 
     @Override
     public CompletableFuture<List<DetectionCandidate>> detect(byte[] inputBytes) {
-        byte[] safeBytes = inputBytes == null ? new byte[0] : inputBytes.clone();
+        String input = snapshotInput(inputBytes);
         return submitTask(
                 () -> {
                     ensureActiveInitialized();
-                    String responseJson =
-                            invokeBridgeOn(invocable, bridgeObject, "detect", safeBytes);
+                    String responseJson = invokeBridgeOn(invocable, bridgeObject, "detect", input);
                     return DetectionCandidate.listFromRaw(unwrapBridgeData(responseJson));
                 });
     }
 
     @Override
     public CompletableFuture<DetectionLayer> autoDecode(byte[] inputBytes) {
-        byte[] safeBytes = inputBytes == null ? new byte[0] : inputBytes.clone();
+        String input = snapshotInput(inputBytes);
         return submitTask(
                 () -> {
                     ensureActiveInitialized();
                     String responseJson =
-                            invokeBridgeOn(invocable, bridgeObject, "autoDecode", safeBytes);
+                            invokeBridgeOn(invocable, bridgeObject, "autoDecode", input);
                     return DetectionLayer.fromMap(JsonCodec.asMap(unwrapBridgeData(responseJson)));
                 });
     }
@@ -302,7 +301,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
 
     @Override
     public CompletableFuture<CtfReportInfo> hints(byte[] inputBytes, String formatPrefix) {
-        byte[] safeBytes = inputBytes == null ? new byte[0] : inputBytes.clone();
+        String input = snapshotInput(inputBytes);
         String fmt = formatPrefix == null ? "" : formatPrefix.trim();
         String optsJson =
                 JsonCodec.stringify(
@@ -311,17 +310,23 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
                 () -> {
                     ensureActiveInitialized();
                     String responseJson =
-                            invokeBridgeOn(invocable, bridgeObject, "hints", safeBytes, optsJson);
+                            invokeBridgeOn(invocable, bridgeObject, "hints", input, optsJson);
                     Map<String, Object> reportMap = JsonCodec.asMap(unwrapBridgeData(responseJson));
                     return CtfReportInfo.fromMap(reportMap);
                 });
+    }
+
+    // SDK inputOf() maps typed arrays to a Latin-1 byte string. Passing the same immutable
+    // snapshot directly avoids a host array read and boxed interop call for every byte.
+    private static String snapshotInput(byte[] bytes) {
+        return bytes == null ? "" : new String(bytes, StandardCharsets.ISO_8859_1);
     }
 
     private Callable<BakeResultInfo> buildBakeTask(byte[] inputBytes, List<RecipeStepInfo> steps) {
         if (steps == null || steps.isEmpty()) {
             return null;
         }
-        byte[] safeBytes = inputBytes == null ? new byte[0] : inputBytes.clone();
+        String input = snapshotInput(inputBytes);
         List<Map<String, Object>> stepMaps = new ArrayList<>(steps.size());
         for (RecipeStepInfo step : steps) {
             stepMaps.add(step.toStepMap());
@@ -330,8 +335,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
 
         return () -> {
             ensureActiveInitialized();
-            String responseJson =
-                    invokeBridgeOn(invocable, bridgeObject, "bake", safeBytes, stepsJson);
+            String responseJson = invokeBridgeOn(invocable, bridgeObject, "bake", input, stepsJson);
             Map<String, Object> bakeMap = JsonCodec.asMap(unwrapBridgeData(responseJson));
             return BakeResultInfo.fromBakeMap(bakeMap);
         };
@@ -368,7 +372,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         if (operationId == null || operationId.isBlank()) {
             return null;
         }
-        byte[] safeBytes = inputBytes == null ? new byte[0] : inputBytes.clone();
+        String input = snapshotInput(inputBytes);
         String argsJson = (args == null || args.isEmpty()) ? null : JsonCodec.stringify(args);
 
         return () -> {
@@ -380,7 +384,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
                             bridgeObject,
                             "executeOperation",
                             operationId,
-                            safeBytes,
+                            input,
                             argsJson);
             double elapsedMs = (System.nanoTime() - startedNs) / 1_000_000.0;
             Object data = unwrapBridgeData(responseJson);
@@ -390,14 +394,14 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
     }
 
     private Callable<InspectResultInfo> buildInspectTask(byte[] inputBytes, int maxDepth) {
-        byte[] safeBytes = inputBytes == null ? new byte[0] : inputBytes.clone();
+        String input = snapshotInput(inputBytes);
         int boundedDepth = Math.max(1, Math.min(DecodeBoxUiPreferences.MAX_DECODE_DEPTH, maxDepth));
         String optsJson = JsonCodec.stringify(Map.of("decode", Map.of("maxDepth", boundedDepth)));
 
         return () -> {
             ensureActiveInitialized();
             String responseJson =
-                    invokeBridgeOn(invocable, bridgeObject, "inspect", safeBytes, optsJson);
+                    invokeBridgeOn(invocable, bridgeObject, "inspect", input, optsJson);
             Map<String, Object> inspectMap = JsonCodec.asMap(unwrapBridgeData(responseJson));
             return InspectResultInfo.fromMap(inspectMap, boundedDepth);
         };

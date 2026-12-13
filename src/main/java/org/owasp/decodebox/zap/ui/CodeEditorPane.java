@@ -28,20 +28,29 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.UndoableEditEvent;
+import javax.swing.event.UndoableEditListener;
+import javax.swing.plaf.basic.BasicTextAreaUI;
+import javax.swing.text.AbstractDocument;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.Document;
 import javax.swing.text.Element;
+import javax.swing.text.View;
+import javax.swing.text.WrappedPlainView;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxScrollBarUI;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTheme;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTypography;
 import org.zaproxy.zap.utils.ZapTextArea;
+import org.zaproxy.zap.utils.ZapTextComponentUndoManager;
 
 /**
  * Professional flat monospace editor pane with synchronized IDE line-number gutter, configurable
@@ -84,25 +93,51 @@ public class CodeEditorPane extends JPanel {
 
         add(scrollPane, BorderLayout.CENTER);
 
-        textArea.getDocument()
-                .addDocumentListener(
-                        new DocumentListener() {
-                            @Override
-                            public void insertUpdate(DocumentEvent e) {
-                                onTextOrLayoutChanged();
-                            }
+        DocumentListener changes =
+                new DocumentListener() {
+                    @Override
+                    public void insertUpdate(DocumentEvent e) {
+                        onTextOrLayoutChanged(e);
+                    }
 
-                            @Override
-                            public void removeUpdate(DocumentEvent e) {
-                                onTextOrLayoutChanged();
-                            }
+                    @Override
+                    public void removeUpdate(DocumentEvent e) {
+                        onTextOrLayoutChanged(e);
+                    }
 
-                            @Override
-                            public void changedUpdate(DocumentEvent e) {
-                                onTextOrLayoutChanged();
-                            }
-                        });
-        textArea.addCaretListener(e -> gutter.repaint());
+                    @Override
+                    public void changedUpdate(DocumentEvent e) {
+                        onTextOrLayoutChanged(e);
+                    }
+                };
+        textArea.getDocument().addDocumentListener(changes);
+        UndoableEditListener historyLimit = CodeEditorPane::limitBulkHistory;
+        if (editable) {
+            textArea.getDocument().addUndoableEditListener(historyLimit);
+        }
+        textArea.addPropertyChangeListener(
+                "document",
+                e -> {
+                    Document oldDocument = (Document) e.getOldValue();
+                    Document newDocument = (Document) e.getNewValue();
+                    oldDocument.removeDocumentListener(changes);
+                    newDocument.addDocumentListener(changes);
+                    if (editable) {
+                        oldDocument.removeUndoableEditListener(historyLimit);
+                        newDocument.addUndoableEditListener(historyLimit);
+                    }
+                    updateFontForContent();
+                    gutter.refreshDimensions();
+                    gutter.repaint();
+                });
+        textArea.addCaretListener(e -> gutter.caretMoved(e.getDot()));
+        textArea.addComponentListener(
+                new ComponentAdapter() {
+                    @Override
+                    public void componentResized(ComponentEvent event) {
+                        gutter.refreshDimensions();
+                    }
+                });
 
         applyTheme(themeSupplier.get());
         updateFontForContent();
@@ -138,7 +173,13 @@ public class CodeEditorPane extends JPanel {
     }
 
     public void setShowLineNumbers(boolean show) {
+        if (show == showLineNumbers) {
+            return;
+        }
         this.showLineNumbers = show;
+        if (show) {
+            gutter.refreshDimensions();
+        }
         scrollPane.setRowHeaderView(show ? gutter : null);
         scrollPane.revalidate();
         scrollPane.repaint();
@@ -149,9 +190,10 @@ public class CodeEditorPane extends JPanel {
     }
 
     public void setWordWrap(boolean wrap) {
-        textArea.setLineWrap(wrap);
-        textArea.setWrapStyleWord(wrap);
-        SwingUtilities.invokeLater(gutter::refreshDimensions);
+        if (wrap != textArea.getLineWrap()) {
+            textArea.setWrapStyleWord(wrap);
+            textArea.setLineWrap(wrap);
+        }
     }
 
     public void applyTheme(DecodeBoxTheme theme) {
@@ -174,14 +216,27 @@ public class CodeEditorPane extends JPanel {
         scrollPane.repaint();
     }
 
-    private void onTextOrLayoutChanged() {
-        updateFontForContent();
-        gutter.refreshDimensions();
+    private void onTextOrLayoutChanged(DocumentEvent change) {
+        if (change.getOffset() < FONT_SAMPLE_SIZE) {
+            updateFontForContent();
+        }
+        if (showLineNumbers) {
+            gutter.refreshDimensions();
+            gutter.repaint();
+        }
     }
 
+    private static final int FONT_SAMPLE_SIZE = 4096;
+
     private void updateFontForContent() {
-        String text = textArea.getText();
-        String sample = text.length() > 4096 ? text.substring(0, 4096) : text;
+        String sample;
+        try {
+            sample =
+                    textArea.getText(
+                            0, Math.min(textArea.getDocument().getLength(), FONT_SAMPLE_SIZE));
+        } catch (BadLocationException ex) {
+            throw new IllegalStateException(ex);
+        }
         Font next = DecodeBoxTypography.monoFontFor(sample, Font.PLAIN, fontSize);
         if (!next.equals(textArea.getFont())) {
             textArea.setFont(next);
@@ -217,8 +272,66 @@ public class CodeEditorPane extends JPanel {
         }
     }
 
+    /**
+     * WrappedPlainView normally requests the entire remainder of the logical line for every visual
+     * row. If it spans the document gap, GapContent copies that suffix every time. Bound the
+     * lookahead, retaining Swing's own word, tab and character break rules.
+     */
+    private static final class EditorUI extends BasicTextAreaUI {
+        @Override
+        public View create(Element element) {
+            JTextArea area = (JTextArea) getComponent();
+            if (!area.getLineWrap()
+                    || Boolean.TRUE.equals(element.getDocument().getProperty("i18n"))) {
+                return super.create(element);
+            }
+            return new WrappedPlainView(element, area.getWrapStyleWord()) {
+                @Override
+                protected int calculateBreakPosition(int start, int end) {
+                    int span = Math.max(256, getWidth() + 1);
+                    while (span < end - start) {
+                        int next = super.calculateBreakPosition(start, start + span);
+                        if (next < start + span) {
+                            return next;
+                        }
+                        // A run of very narrow or zero-width glyphs can fit more characters.
+                        span *= 2;
+                    }
+                    return super.calculateBreakPosition(start, end);
+                }
+            };
+        }
+    }
+
+    // A bulk delete keeps the removed text, line elements and caret positions in ZAP's
+    // undo manager. Limit old snapshots on large deletions, then restore normal typing
+    // history. UndoableEditListener only sees new edits, never undo or redo playback.
+    private static void limitBulkHistory(UndoableEditEvent event) {
+        if (!(event.getEdit() instanceof DocumentEvent edit)
+                || edit.getType() != DocumentEvent.EventType.REMOVE
+                || edit.getLength() < 256 * 1024
+                || !(edit.getDocument() instanceof AbstractDocument doc)) {
+            return;
+        }
+        int keep = Math.max(2, (2 * 1024 * 1024) / edit.getLength());
+        for (var listener : doc.getUndoableEditListeners()) {
+            if (listener instanceof ZapTextComponentUndoManager history) {
+                int limit = history.getLimit();
+                if (limit < 0 || limit > keep) {
+                    history.setLimit(keep);
+                    history.setLimit(limit);
+                }
+            }
+        }
+    }
+
     private final class WatermarkedZapTextArea extends ZapTextArea {
         private static final long serialVersionUID = 1L;
+
+        @Override
+        public void updateUI() {
+            setUI(new EditorUI());
+        }
 
         @Override
         protected void paintComponent(Graphics g) {
@@ -231,6 +344,11 @@ public class CodeEditorPane extends JPanel {
         private static final long serialVersionUID = 1L;
 
         @Override
+        public void updateUI() {
+            setUI(new EditorUI());
+        }
+
+        @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
             paintWatermarkIfEmpty(g, this);
@@ -241,7 +359,7 @@ public class CodeEditorPane extends JPanel {
     private final class LineNumberGutter extends JPanel {
 
         private static final long serialVersionUID = 1L;
-        private int lastDigits = 3;
+        private int caretLine;
 
         LineNumberGutter() {
             setOpaque(true);
@@ -255,23 +373,30 @@ public class CodeEditorPane extends JPanel {
             repaint();
         }
 
-        void refreshDimensions() {
-            Element root = textArea.getDocument().getDefaultRootElement();
-            int lines = Math.max(1, root.getElementCount());
-            int digits = Math.max(2, String.valueOf(lines).length());
-            if (digits != lastDigits || getPreferredSize().width <= 0) {
-                lastDigits = digits;
+        void caretMoved(int dot) {
+            int line = textArea.getDocument().getDefaultRootElement().getElementIndex(dot);
+            if (caretLine != line) {
+                caretLine = line;
+                if (showLineNumbers) {
+                    repaint();
+                }
             }
+        }
+
+        void refreshDimensions() {
+            if (!showLineNumbers) {
+                return;
+            }
+            int digits = Math.max(2, Integer.toString(textArea.getLineCount()).length());
             Font gutterFont =
                     DecodeBoxTypography.monoFont(Font.PLAIN, Math.max(10f, fontSize - 2f));
-            FontMetrics fm = getFontMetrics(gutterFont);
-            int width = 14 + fm.charWidth('0') * digits;
+            int width = 14 + getFontMetrics(gutterFont).charWidth('0') * digits;
+            int height = Math.max(textArea.getHeight(), 200);
             Dimension pref = getPreferredSize();
-            if (pref.width != width || pref.height < textArea.getHeight()) {
-                setPreferredSize(new Dimension(width, Math.max(textArea.getHeight(), 200)));
+            if (pref.width != width || pref.height != height) {
+                setPreferredSize(new Dimension(width, height));
                 revalidate();
             }
-            repaint();
         }
 
         @Override
@@ -294,12 +419,27 @@ public class CodeEditorPane extends JPanel {
 
                 Element root = textArea.getDocument().getDefaultRootElement();
                 int lineCount = Math.max(1, root.getElementCount());
-                int caretLine = root.getElementIndex(textArea.getCaretPosition());
-
-                int startOffset = textArea.viewToModel2D(new java.awt.Point(0, clip.y));
-                int endOffset = textArea.viewToModel2D(new java.awt.Point(0, clip.y + clip.height));
-                int firstLine = Math.max(0, root.getElementIndex(startOffset));
-                int lastLine = Math.min(lineCount - 1, root.getElementIndex(endOffset));
+                int firstLine = 0;
+                int lastLine = lineCount - 1;
+                // A wrapped single line needs only its first baseline, even millions of
+                // characters in. Never hit-test a clipped, unwrapped line end for its number.
+                if (lineCount > 1
+                        && (textArea.getLineWrap()
+                                || Boolean.TRUE.equals(
+                                        textArea.getDocument().getProperty("i18n")))) {
+                    firstLine =
+                            root.getElementIndex(
+                                    textArea.viewToModel2D(new java.awt.Point(0, clip.y)));
+                    lastLine =
+                            root.getElementIndex(
+                                    textArea.viewToModel2D(
+                                            new java.awt.Point(0, clip.y + clip.height)));
+                } else if (lineCount > 1) {
+                    int height = textArea.getFontMetrics(textArea.getFont()).getHeight();
+                    int y = clip.y - textArea.getInsets().top;
+                    firstLine = Math.max(0, y / height);
+                    lastLine = Math.min(lastLine, (y + clip.height) / height);
+                }
 
                 int availableWidth = getWidth() - 7;
                 for (int line = firstLine; line <= lastLine; line++) {

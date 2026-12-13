@@ -31,6 +31,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import javax.swing.JLabel;
@@ -60,6 +61,42 @@ class OperationSelectorPanelTest {
                         "special", SPECIAL_NAME, "Format", "", List.of(), List.of(), false);
         panel.setCatalogue(new OperationCatalogue(List.of(encode, special)));
         return panel;
+    }
+
+    @Test
+    void doubleClickUsesOriginalOperationWhenTheFirstClickReordersRecentRows() throws Exception {
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    OperationSelectorPanel panel = panel();
+                    panel.getSearchField().setText("b");
+                    JList<?> list = panel.getExplorerList();
+                    list.setSize(300, 240);
+                    labelAt(list, 2, SPECIAL_NAME);
+                    Rectangle row = list.getCellBounds(2, 2);
+                    var activations = new java.util.ArrayList<String>();
+                    panel.addOperationActivatedListener(op -> activations.add(op.getId()));
+                    panel.addSelectionListener(
+                            op -> panel.setPersonalLists(List.of(), List.of(op.getId())));
+                    for (int click = 1; click <= 2; click++) {
+                        list.dispatchEvent(
+                                new MouseEvent(
+                                        list,
+                                        MouseEvent.MOUSE_CLICKED,
+                                        1000L + click,
+                                        0,
+                                        row.x + 40,
+                                        row.y + row.height / 2,
+                                        click,
+                                        false,
+                                        MouseEvent.BUTTON1));
+                        if (click == 1) {
+                            labelAt(list, 2, "Format");
+                            assertTrue(activations.isEmpty());
+                        }
+                    }
+                    assertEquals(List.of("special"), activations);
+                    assertEquals("special", panel.getSelectedOperation().getId());
+                });
     }
 
     @ParameterizedTest

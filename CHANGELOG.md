@@ -3,10 +3,21 @@ All notable changes to this add-on will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [0.1.3] - 2026-12-14
+
 ### Changed
-- DecodeBox 0.1.3 (alpha) bundles the official DecodeBox v0.3.5 JavaScript SDK for offline startup and local processing in ZAP’s GraalJS runtime. The add-on checks the script size, SHA-256, API compatibility and operation catalogue before showing Ready.
-- Settings and Tools → Options → DecodeBox now show read-only SDK information. The add-on ignores legacy SDK settings and caches while preserving workbench preferences. SDK updates ship with future add-on releases.
+- DecodeBox now bundles the official v0.3.5 SDK. All 504 operations run locally in ZAP’s restricted GraalJS runtime. Startup verifies the script size, SHA-256, API compatibility and catalogue. No SDK download or internet connection is required after installation.
+- Settings now show read-only SDK information. The add-on ignores old SDK sources and caches. Future add-on releases will deliver SDK updates.
+- Auto Bake takes priority over background inspection. Repeated edits cancel obsolete requests and reuse the current input. Large wrapped lines render in smaller sections. Deleting 262,144 or more characters trims older undo entries while keeping Undo and Redo available.
+
+### Fixed
+- Live edits keep the previous detection in place, mark it stale and disable its actions until the new inspection completes. The transient identification banner and its empty row are gone.
+- The empty Recipes pane no longer triggers a layout and repaint loop. Double-clicking an operation adds the intended step even when Recent reorders.
+- The workbench now restores saved options, including word wrap, when ZAP finishes loading the profile.
+
+### Known limitations
+- This is an alpha release. Large operations can still use substantial process memory. The Windows desktop test measured about 93 MiB of idle overhead and a peak of about 1,539 MiB for a 1 MiB input.
+- Automatic decoding can interpret a single `=42` as quoted-printable. Select **From Base64** for a single decoding step when the intended result is `user=42`.
 
 ## [0.1.2] - 2026-11-30
 ### Fixed
@@ -31,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed Settings horizontal scrolling, clipped labels, and oversized dialog dimensions with a tabbed layout.
 - Kept SDK initialization off the Swing event thread and coalesced Explorer selection preference saves.
 
-[Unreleased]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.2...HEAD
+[0.1.3]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases/tag/v0.1.0

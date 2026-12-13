@@ -98,12 +98,12 @@ public final class PayloadCodec {
             if (offset > 0) {
                 sb.append('\n');
             }
-            sb.append(String.format("%08x  ", offset));
+            sb.append(HexFormat.of().toHexDigits(offset)).append("  ");
             StringBuilder ascii = new StringBuilder(16);
             for (int i = 0; i < 16; i++) {
                 if (offset + i < bytes.length) {
                     int b = bytes[offset + i] & 0xFF;
-                    sb.append(String.format("%02x", b));
+                    HexFormat.of().toHexDigits(sb, (byte) b);
                     ascii.append((b >= 0x20 && b <= 0x7E) ? (char) b : '.');
                 } else {
                     sb.append("  ");
