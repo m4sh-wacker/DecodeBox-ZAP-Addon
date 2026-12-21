@@ -20,26 +20,27 @@
 package org.owasp.decodebox.zap.ui.theme;
 
 import java.util.Locale;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 
 /** Persistent appearance mode selecting dark/light tokens independently of ZAP's global L&F. */
 public enum DecodeBoxThemeMode {
-    FOLLOW_ZAP("Follow ZAP Theme"),
-    DARK("DecodeBox Dark"),
-    LIGHT("DecodeBox Light");
+    FOLLOW_ZAP("decodebox.settings.theme.follow"),
+    DARK("decodebox.settings.theme.dark"),
+    LIGHT("decodebox.settings.theme.light");
 
-    private final String label;
+    private final String messageKey;
 
-    DecodeBoxThemeMode(String label) {
-        this.label = label;
+    DecodeBoxThemeMode(String messageKey) {
+        this.messageKey = messageKey;
     }
 
     public String getLabel() {
-        return label;
+        return DecodeBoxMessages.get(messageKey);
     }
 
     @Override
     public String toString() {
-        return label;
+        return getLabel();
     }
 
     public static DecodeBoxThemeMode fromConfigValue(String raw) {

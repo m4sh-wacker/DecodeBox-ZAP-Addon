@@ -499,7 +499,9 @@ public class RecipePanel extends JPanel {
     public void setLastDurationMs(double durationMs) {
         this.lastDurationMs = durationMs;
         if (durationMs >= 0.0) {
-            durationLabel.setText(String.format("%.1f ms", durationMs));
+            durationLabel.setText(
+                    DecodeBoxMessages.get(
+                            "decodebox.status.duration", String.format("%.1f", durationMs)));
         } else {
             durationLabel.setText("");
         }
@@ -858,7 +860,8 @@ public class RecipePanel extends JPanel {
      */
     public static List<RecipeStepInfo> parseRecipeText(String rawText, OperationCatalogue cat) {
         if (cat == null) {
-            throw new IllegalArgumentException("Active SDK catalogue is not loaded yet.");
+            throw new IllegalArgumentException(
+                    DecodeBoxMessages.get("decodebox.recipe.noCatalogue"));
         }
         String trimmed = rawText == null ? "" : rawText.trim();
         if (trimmed.isEmpty() || "steps: []".equals(trimmed) || "[]".equals(trimmed)) {
@@ -1369,7 +1372,7 @@ public class RecipePanel extends JPanel {
             rawList = JsonCodec.asList(map.get("steps"));
         } else {
             throw new IllegalArgumentException(
-                    "Recipe text must be a YAML steps block or JSON array.");
+                    DecodeBoxMessages.get("decodebox.recipe.expectedSteps"));
         }
         List<RecipeStepInfo> out = new ArrayList<>(rawList.size());
         for (int i = 0; i < rawList.size(); i++) {
@@ -1425,7 +1428,8 @@ public class RecipePanel extends JPanel {
                     curOp = v;
                 }
             } else {
-                throw new IllegalArgumentException("Unrecognized recipe line: " + line);
+                throw new IllegalArgumentException(
+                        DecodeBoxMessages.get("decodebox.recipe.unknownLine", line));
             }
         }
         if (curOp != null) {
@@ -1441,30 +1445,25 @@ public class RecipePanel extends JPanel {
             Map<String, Object> argOverrides,
             OperationCatalogue cat) {
         if (opId == null || opId.isBlank()) {
-            throw new IllegalArgumentException("Step " + (idx + 1) + " is missing 'op'.");
+            throw new IllegalArgumentException(
+                    DecodeBoxMessages.get("decodebox.recipe.missingOp", idx + 1));
         }
         OperationInfo def =
                 cat.findById(opId)
                         .orElseThrow(
                                 () ->
                                         new IllegalArgumentException(
-                                                "Step "
-                                                        + (idx + 1)
-                                                        + ": unknown SDK operation '"
-                                                        + opId
-                                                        + "'."));
+                                                DecodeBoxMessages.get(
+                                                        "decodebox.recipe.unknownOp",
+                                                        idx + 1,
+                                                        opId)));
         if (argOverrides != null) {
             for (String key : argOverrides.keySet()) {
                 boolean known = def.getArgs().stream().anyMatch(a -> a.getName().equals(key));
                 if (!known) {
                     throw new IllegalArgumentException(
-                            "Step "
-                                    + (idx + 1)
-                                    + ": '"
-                                    + def.getName()
-                                    + "' has no argument '"
-                                    + key
-                                    + "'.");
+                            DecodeBoxMessages.get(
+                                    "decodebox.recipe.unknownArg", idx + 1, def.getName(), key));
                 }
             }
         }

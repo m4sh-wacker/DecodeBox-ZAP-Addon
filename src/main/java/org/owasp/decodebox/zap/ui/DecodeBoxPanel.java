@@ -453,7 +453,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         // Center-A: Input Tab + Toolbar + Editor (~45% height, ABOVE Output)
         inputTabGlyph = new JLabel("\u2261");
         inputTabGlyph.setFont(DecodeBoxTypography.monoFont(Font.BOLD, 10.5f));
-        inputTabTitle = new JLabel("input.txt");
+        inputTabTitle = new JLabel(DecodeBoxMessages.get("decodebox.input.tab"));
         inputTabTitle.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11.5f));
         inputTabItem = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 5));
         inputTabItem.setOpaque(true);
@@ -467,7 +467,10 @@ public class DecodeBoxPanel extends AbstractPanel {
         inputTitleLabel =
                 new JLabel("1  \u203A  " + DecodeBoxMessages.get("decodebox.input.title"));
         inputTitleLabel.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
-        inputMetaLabel = new JLabel(DecodeBoxMessages.get("decodebox.input.meta", "0 bytes", 0));
+        inputMetaLabel =
+                new JLabel(
+                        DecodeBoxMessages.get(
+                                "decodebox.input.meta", PayloadCodec.formatByteSize(0), 0));
         inputMetaLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
 
         JPanel inputTitleGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 3));
@@ -476,6 +479,9 @@ public class DecodeBoxPanel extends AbstractPanel {
         inputTitleGroup.add(inputMetaLabel);
 
         inputEncodingCombo = new JComboBox<>(InputEncoding.values());
+        inputEncodingCombo
+                .getAccessibleContext()
+                .setAccessibleName(DecodeBoxMessages.get("decodebox.input.encoding"));
         inputEncodingCombo.setSelectedItem(InputEncoding.UTF8);
         inputEncodingCombo.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11f));
         inputEncodingCombo.setToolTipText(
@@ -524,6 +530,9 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         inputEditorPane =
                 new CodeEditorPane(true, DecodeBoxMessages.get("decodebox.input.placeholder"));
+        getInputArea()
+                .getAccessibleContext()
+                .setAccessibleName(DecodeBoxMessages.get("decodebox.input.title"));
         inputEditorPane.setThemeSupplier(() -> activeTheme);
         inputEditorPane.setEditorFontSize(activePreferences.editorFontSize());
         inputEditorPane.setShowLineNumbers(activePreferences.showLineNumbers());
@@ -538,7 +547,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         // Center-B: Output Tab + Toolbar + Pane + Official Watermark (~55% height, BELOW Input)
         outputTabGlyph = new JLabel("0x");
         outputTabGlyph.setFont(DecodeBoxTypography.monoFont(Font.BOLD, 10f));
-        outputTabTitle = new JLabel("output.hex");
+        outputTabTitle = new JLabel(DecodeBoxMessages.get("decodebox.output.tab"));
         outputTabTitle.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11.5f));
         outputTabItem = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 5));
         outputTabItem.setOpaque(true);
@@ -601,6 +610,9 @@ public class DecodeBoxPanel extends AbstractPanel {
         outputTitleGroup.add(staleBadgeLabel);
 
         outputViewCombo = new JComboBox<>(OutputViewMode.values());
+        outputViewCombo
+                .getAccessibleContext()
+                .setAccessibleName(DecodeBoxMessages.get("decodebox.output.view"));
         outputViewCombo.setSelectedItem(OutputViewMode.AUTO);
         outputViewCombo.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11f));
 
@@ -654,6 +666,9 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         outputEditorPane =
                 new CodeEditorPane(false, DecodeBoxMessages.get("decodebox.output.placeholder"));
+        getOutputArea()
+                .getAccessibleContext()
+                .setAccessibleName(DecodeBoxMessages.get("decodebox.output.title"));
         outputEditorPane.setThemeSupplier(() -> activeTheme);
         outputEditorPane.setEditorFontSize(activePreferences.editorFontSize());
         outputEditorPane.setShowLineNumbers(activePreferences.showLineNumbers());
@@ -765,7 +780,11 @@ public class DecodeBoxPanel extends AbstractPanel {
         statusDurationLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
 
         statusIoLabel =
-                new JLabel(DecodeBoxMessages.get("decodebox.status.io", "0 bytes", "0 bytes"));
+                new JLabel(
+                        DecodeBoxMessages.get(
+                                "decodebox.status.io",
+                                PayloadCodec.formatByteSize(0),
+                                PayloadCodec.formatByteSize(0)));
         statusIoLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
 
         statusEncodingLabel = new JLabel(InputEncoding.UTF8.label());
@@ -1211,7 +1230,10 @@ public class DecodeBoxPanel extends AbstractPanel {
         // Preserve transferred input cleanly even when the SDK is still loading or errored.
         DecodeBoxSdkController.RuntimeSnapshot snap = controller.getRuntimeSnapshot();
         if (snap.status() == DecodeBoxSdkController.Status.ERROR) {
-            String err = snap.errorMessage() != null ? snap.errorMessage() : "SDK unavailable";
+            String err =
+                    snap.errorMessage() != null
+                            ? snap.errorMessage()
+                            : DecodeBoxMessages.get("decodebox.sdk.unavailable");
             detectionPanel.showError(
                     DecodeBoxMessages.get("decodebox.context.error.sdkUnavailable", err));
         }
@@ -1336,7 +1358,10 @@ public class DecodeBoxPanel extends AbstractPanel {
         }
 
         if (snap.status() == DecodeBoxSdkController.Status.ERROR) {
-            String errMsg = snap.errorMessage() != null ? snap.errorMessage() : "Unknown SDK error";
+            String errMsg =
+                    snap.errorMessage() != null
+                            ? snap.errorMessage()
+                            : DecodeBoxMessages.get("decodebox.sdk.unknown");
             String categoryLabel = DecodeBoxSdkException.describeCategory(snap.errorCode());
             cancelPendingBakeState();
             sdkReady = false;
@@ -1363,12 +1388,17 @@ public class DecodeBoxPanel extends AbstractPanel {
 
             String badge = DecodeBoxMessages.get("decodebox.header.sdk.bundled");
             String version = "v" + meta.getEngineVersion();
-            String summary = version + " · " + meta.getOperationCount() + " ops";
+            String summary =
+                    version
+                            + " · "
+                            + DecodeBoxMessages.get(
+                                    "decodebox.ops.count.total", meta.getOperationCount());
             sdkSourceBadgeLabel.setText(badge);
             setSdkHeaderAndStatusText(
                     summary,
                     version,
-                    badge + " · " + summary + " · API v" + meta.getApiVersion(),
+                    DecodeBoxMessages.get(
+                            "decodebox.header.sdk.summary", badge, summary, meta.getApiVersion()),
                     badge + " · " + version);
             sdkStatusPillPanel.setToolTipText(buildMetadataTooltip(meta));
             statusSdkLabel.setToolTipText(buildMetadataTooltip(meta));
@@ -2572,8 +2602,10 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         String typeLabel =
                 currentOutputPayload.isBinary()
-                        ? "BINARY"
-                        : (currentOutputPayload.isJsonText() ? "JSON" : "TEXT");
+                        ? DecodeBoxMessages.get("decodebox.output.type.binary")
+                        : (currentOutputPayload.isJsonText()
+                                ? "JSON"
+                                : DecodeBoxMessages.get("decodebox.output.type.text"));
         outputTypeChip.setText(typeLabel);
         outputTypeChip.setVisible(true);
         outputSourceBadgeLabel.setVisible(outputFromDetection && recipePanel.getStepCount() == 0);
@@ -2607,7 +2639,10 @@ public class DecodeBoxPanel extends AbstractPanel {
 
     private void showValidationError(String message) {
         currentOutputPayload = null;
-        currentErrorMessage = message == null ? "Invalid input or arguments." : message;
+        currentErrorMessage =
+                message == null
+                        ? DecodeBoxMessages.get("decodebox.input.invalidArguments")
+                        : message;
         markOutputStale(false);
         renderOutput();
         updateStatusBarText();
@@ -2649,7 +2684,11 @@ public class DecodeBoxPanel extends AbstractPanel {
             byteSummary = PayloadCodec.formatByteSize(encodedInput.length);
         } catch (IllegalArgumentException invalid) {
             encodingError = invalid;
-            byteSummary = text.length() + " chars (invalid " + getInputEncoding().label() + ")";
+            byteSummary =
+                    DecodeBoxMessages.get(
+                            "decodebox.input.invalidSummary",
+                            String.valueOf(text.length()),
+                            getInputEncoding().label());
         }
         int lines = text.isEmpty() ? 0 : getInputArea().getLineCount();
         inputMetaLabel.setText(DecodeBoxMessages.get("decodebox.input.meta", byteSummary, lines));
@@ -2661,10 +2700,10 @@ public class DecodeBoxPanel extends AbstractPanel {
                 encodingError == null
                         ? PayloadCodec.formatByteSize(
                                 encodedInput == null ? 0 : encodedInput.length)
-                        : "invalid";
+                        : DecodeBoxMessages.get("decodebox.input.invalid");
         String outText =
                 currentOutputPayload == null
-                        ? "0 bytes"
+                        ? PayloadCodec.formatByteSize(0)
                         : PayloadCodec.formatByteSize(currentOutputPayload.getByteLength());
         statusIoLabel.setText(DecodeBoxMessages.get("decodebox.status.io", inText, outText));
         if (lastDurationMs >= 0.0) {
@@ -3090,12 +3129,15 @@ public class DecodeBoxPanel extends AbstractPanel {
         try {
             long len = file.length();
             if (len > 4 * 1024 * 1024L) {
-                showValidationError("File exceeds 4 MB workbench limit (" + len + " bytes).");
+                showValidationError(
+                        DecodeBoxMessages.get("decodebox.input.fileLimit", String.valueOf(len)));
                 return;
             }
             byte[] bytes = Files.readAllBytes(file.toPath());
             importExternalData(
-                    DecodeBoxSelectionData.fromRawBytes("File: " + file.getName(), bytes));
+                    DecodeBoxSelectionData.fromRawBytes(
+                            DecodeBoxMessages.get("decodebox.input.fileSource", file.getName()),
+                            bytes));
         } catch (Exception ex) {
             showOutputError(ex);
         }
@@ -3248,16 +3290,22 @@ public class DecodeBoxPanel extends AbstractPanel {
 
     private static String buildMetadataTooltip(SdkMetadata m) {
         StringBuilder sb = new StringBuilder("<html>");
-        sb.append(DecodeBoxMessages.get("decodebox.header.sdk.bundled"));
-        sb.append("<br><b>API / Engine:</b> ")
+        sb.append(escapeHtml(DecodeBoxMessages.get("decodebox.header.sdk.bundled")));
+        sb.append("<br><b>")
+                .append(escapeHtml(DecodeBoxMessages.get("decodebox.header.sdk.versions")))
+                .append("</b> ")
                 .append(escapeHtml(m.getApiVersion()))
                 .append(" / ")
                 .append(escapeHtml(m.getEngineVersion()));
-        sb.append("<br><b>Runtime / Ops:</b> ")
-                .append(escapeHtml(m.getRuntimeName()))
-                .append(" (")
-                .append(m.getOperationCount())
-                .append(" operations)");
+        sb.append("<br><b>")
+                .append(escapeHtml(DecodeBoxMessages.get("decodebox.header.sdk.runtime")))
+                .append("</b> ")
+                .append(
+                        escapeHtml(
+                                DecodeBoxMessages.get(
+                                        "decodebox.header.sdk.operations",
+                                        m.getRuntimeName(),
+                                        m.getOperationCount())));
         if (!m.getSha256().isBlank()) {
             sb.append("<br><b>SHA-256:</b> ").append(escapeHtml(m.getSha256()));
         }

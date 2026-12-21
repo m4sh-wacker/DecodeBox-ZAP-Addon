@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 
 /** Persistent named user recipe containing SDK {@link RecipeStepInfo} steps. */
 public record SavedRecipeInfo(
@@ -30,14 +31,17 @@ public record SavedRecipeInfo(
 
     public SavedRecipeInfo {
         id = id == null ? "" : id;
-        name = (name == null || name.isBlank()) ? "Untitled recipe" : name.trim();
+        name =
+                (name == null || name.isBlank())
+                        ? DecodeBoxMessages.get("decodebox.library.untitled")
+                        : name.trim();
         steps = steps == null ? List.of() : List.copyOf(steps);
     }
 
     public static SavedRecipeInfo fromMap(Map<String, Object> map) {
         return new SavedRecipeInfo(
                 JsonCodec.asString(map, "id", ""),
-                JsonCodec.asString(map, "name", "Untitled recipe"),
+                JsonCodec.asString(map, "name", ""),
                 RecipeStepInfo.listFromRaw(map.get("steps")),
                 (long) JsonCodec.asDouble(map, "savedAt", 0.0));
     }

@@ -359,8 +359,7 @@ public class SearchHintsPanel extends JPanel {
 
         JLabel loc =
                 new JLabel(
-                        "depth "
-                                + flag.depth()
+                        DecodeBoxMessages.get("decodebox.search.depth", flag.depth())
                                 + (flag.path().isEmpty() ? "" : " · " + flag.path()));
         loc.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
         loc.setForeground(t.faintText());
@@ -473,8 +472,7 @@ public class SearchHintsPanel extends JPanel {
                                         safePreview, 70);
         JLabel pathLbl =
                 new JLabel(
-                        "depth "
-                                + hint.depth()
+                        DecodeBoxMessages.get("decodebox.search.depth", hint.depth())
                                 + (hint.path().isEmpty() ? "" : " · " + hint.path())
                                 + preview);
         pathLbl.setHorizontalAlignment(SwingConstants.LEFT);

@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 
 /**
  * Versioned JSON serializer, validator, and catalogue normalizer for Saved Recipes matching
@@ -51,7 +52,15 @@ public final class RecipeLibraryCodec {
             List<SavedRecipeInfo> importedRecipes,
             int importedCount,
             int skippedCount,
-            String errorMessage) {
+            String errorMessage,
+            String displayMessage) {
+        public ImportResult(
+                List<SavedRecipeInfo> importedRecipes,
+                int importedCount,
+                int skippedCount,
+                String errorMessage) {
+            this(importedRecipes, importedCount, skippedCount, errorMessage, errorMessage);
+        }
 
         public ImportResult {
             importedRecipes = importedRecipes == null ? List.of() : List.copyOf(importedRecipes);
@@ -109,17 +118,23 @@ public final class RecipeLibraryCodec {
             List<SavedRecipeInfo> existingRecipes,
             int maxSaved) {
         if (sourcePath == null || !Files.isRegularFile(sourcePath)) {
-            return ImportResult.error("File does not exist.");
+            return ImportResult.error(DecodeBoxMessages.get("decodebox.library.import.missing"));
         }
         try {
             long size = Files.size(sourcePath);
             if (size > MAX_IMPORT_FILE_BYTES) {
-                return ImportResult.error("File is too large.");
+                return new ImportResult(
+                        List.of(),
+                        0,
+                        0,
+                        DecodeBoxMessages.get("decodebox.library.import.tooLarge"),
+                        DecodeBoxMessages.get("decodebox.library.import.fileTooLarge"));
             }
             String rawJson = Files.readString(sourcePath, StandardCharsets.UTF_8);
             return parseImportJson(rawJson, catalogue, existingRecipes, maxSaved);
         } catch (IOException ex) {
-            return ImportResult.error("Failed to read file: " + ex.getMessage());
+            return ImportResult.error(
+                    DecodeBoxMessages.get("decodebox.library.import.readFailed", ex.getMessage()));
         }
     }
 
@@ -134,17 +149,20 @@ public final class RecipeLibraryCodec {
             List<SavedRecipeInfo> existingRecipes,
             int maxSaved) {
         if (rawJson == null || rawJson.isBlank()) {
-            return ImportResult.error("Invalid JSON file.");
+            return ImportResult.error(
+                    DecodeBoxMessages.get("decodebox.library.import.invalidJson"));
         }
         final Object parsed;
         try {
             parsed = JsonCodec.parse(rawJson);
         } catch (IllegalArgumentException ex) {
-            return ImportResult.error("Invalid JSON file.");
+            return ImportResult.error(
+                    DecodeBoxMessages.get("decodebox.library.import.invalidJson"));
         }
 
         if (!(parsed instanceof Map<?, ?> obj)) {
-            return ImportResult.error("Expected a versioned recipe export.");
+            return ImportResult.error(
+                    DecodeBoxMessages.get("decodebox.library.import.expectedVersioned"));
         }
 
         Object rawVersion = obj.get("version");
@@ -152,20 +170,23 @@ public final class RecipeLibraryCodec {
                 || rawVersion instanceof Boolean
                 || !Double.isFinite(numVersion.doubleValue())
                 || numVersion.doubleValue() != EXPORT_FORMAT_VERSION) {
-            return ImportResult.error("Unsupported export version.");
+            return ImportResult.error(
+                    DecodeBoxMessages.get("decodebox.library.import.unsupportedVersion"));
         }
 
         Object rawRecipes = obj.get("recipes");
         if (!(rawRecipes instanceof List<?> list)) {
-            return ImportResult.error("Expected a recipe list.");
+            return ImportResult.error(
+                    DecodeBoxMessages.get("decodebox.library.import.expectedList"));
         }
 
         if (list.size() > MAX_IMPORT_ENTRIES) {
-            return ImportResult.error("Too many recipes in file.");
+            return ImportResult.error(DecodeBoxMessages.get("decodebox.library.import.tooMany"));
         }
 
         if (catalogue == null || catalogue.size() == 0) {
-            return ImportResult.error("Operation catalogue not loaded.");
+            return ImportResult.error(
+                    DecodeBoxMessages.get("decodebox.library.import.catalogueNotLoaded"));
         }
 
         Set<String> seenIds = new LinkedHashSet<>();

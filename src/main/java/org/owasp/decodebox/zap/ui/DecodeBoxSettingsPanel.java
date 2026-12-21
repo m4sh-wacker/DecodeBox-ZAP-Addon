@@ -322,9 +322,11 @@ public class DecodeBoxSettingsPanel extends JPanel {
             sdkStatusValue.setText(DecodeBoxMessages.get("decodebox.status.ready"));
             sdkStatusValue.setForeground(t.success());
             activeVersionValue.setText(
-                    String.format(
-                            "API %s · Engine %s · %d operations",
-                            m.getApiVersion(), m.getEngineVersion(), m.getOperationCount()));
+                    DecodeBoxMessages.get(
+                            "decodebox.settings.info.versions",
+                            m.getApiVersion(),
+                            m.getEngineVersion(),
+                            m.getOperationCount()));
             activeRuntimeValue.setText(m.getRuntimeName());
             activeChecksumField.setText(m.getSha256());
             activeChecksumField.setCaretPosition(0);
@@ -655,12 +657,36 @@ public class DecodeBoxSettingsPanel extends JPanel {
         themeSwatchBar.setBackground(t.bg());
         themeSwatchBar.setBorder(BorderFactory.createLineBorder(t.border(), 1));
 
-        addSwatch(themeSwatchBar, "Background", t.bg(), t.text());
-        addSwatch(themeSwatchBar, "Surface", t.surface(), t.text());
-        addSwatch(themeSwatchBar, "Accent", t.accent(), t.statusFg());
-        addSwatch(themeSwatchBar, "Success", t.success(), t.bg());
-        addSwatch(themeSwatchBar, "Warning", t.warning(), t.bg());
-        addSwatch(themeSwatchBar, "Error", t.error(), t.statusFg());
+        addSwatch(
+                themeSwatchBar,
+                DecodeBoxMessages.get("decodebox.settings.swatch.background"),
+                t.bg(),
+                t.text());
+        addSwatch(
+                themeSwatchBar,
+                DecodeBoxMessages.get("decodebox.settings.swatch.surface"),
+                t.surface(),
+                t.text());
+        addSwatch(
+                themeSwatchBar,
+                DecodeBoxMessages.get("decodebox.settings.swatch.accent"),
+                t.accent(),
+                t.statusFg());
+        addSwatch(
+                themeSwatchBar,
+                DecodeBoxMessages.get("decodebox.settings.swatch.success"),
+                t.success(),
+                t.bg());
+        addSwatch(
+                themeSwatchBar,
+                DecodeBoxMessages.get("decodebox.settings.swatch.warning"),
+                t.warning(),
+                t.bg());
+        addSwatch(
+                themeSwatchBar,
+                DecodeBoxMessages.get("decodebox.status.error"),
+                t.error(),
+                t.statusFg());
         themeSwatchBar.revalidate();
         themeSwatchBar.repaint();
     }

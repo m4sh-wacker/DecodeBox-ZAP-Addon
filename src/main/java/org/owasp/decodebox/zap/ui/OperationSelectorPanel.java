@@ -176,6 +176,9 @@ public class OperationSelectorPanel extends JPanel {
         searchIconLabel.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 2));
 
         searchField = new ZapTextField();
+        searchField
+                .getAccessibleContext()
+                .setAccessibleName(DecodeBoxMessages.get("decodebox.header.quickSearch"));
         searchField.setPrompt(DecodeBoxMessages.get("decodebox.ops.search.placeholder"));
         searchField.setToolTipText(
                 DecodeBoxMessages.get(
@@ -273,7 +276,7 @@ public class OperationSelectorPanel extends JPanel {
         if (!hasOps) {
             selectedOperation = null;
             matchedOperationCount = 0;
-            countBadgeLabel.setText("0 ops");
+            countBadgeLabel.setText(DecodeBoxMessages.get("decodebox.ops.count.total", 0));
             listModel.clear();
             emptyStateLabel.setText(DecodeBoxMessages.get("decodebox.ops.none"));
             explorerScroll.setViewportView(emptyStateLabel);
@@ -935,7 +938,7 @@ public class OperationSelectorPanel extends JPanel {
                     trailingLabel.setText(opEntry.matchedAlias());
                 } else if (op.isFlowControl()) {
                     trailingLabel.setForeground(t.warning());
-                    trailingLabel.setText("recipe");
+                    trailingLabel.setText(DecodeBoxMessages.get("decodebox.ops.recipe"));
                 } else {
                     trailingLabel.setText("");
                 }

@@ -562,10 +562,10 @@ public class ArgumentsPanel extends JPanel {
                                     spinner.commitEdit();
                                 } catch (ParseException ex) {
                                     throw new IllegalArgumentException(
-                                            "Invalid numeric value for '"
-                                                    + arg.getName()
-                                                    + "': "
-                                                    + ex.getMessage(),
+                                            DecodeBoxMessages.get(
+                                                    "decodebox.args.invalidNumber",
+                                                    arg.getName(),
+                                                    ex.getMessage()),
                                             ex);
                                 }
                                 Object val = spinner.getValue();

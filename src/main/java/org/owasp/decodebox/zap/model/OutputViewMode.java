@@ -19,22 +19,24 @@
  */
 package org.owasp.decodebox.zap.model;
 
+import org.owasp.decodebox.zap.DecodeBoxMessages;
+
 /** Display modes for operation output in the workbench. */
 public enum OutputViewMode {
-    AUTO("Auto"),
-    TEXT("Text"),
-    HEXDUMP("Hexdump"),
-    HEX("Hex"),
-    BASE64("Base64");
+    AUTO("decodebox.output.mode.auto"),
+    TEXT("decodebox.output.mode.text"),
+    HEXDUMP("decodebox.output.mode.hexdump"),
+    HEX("decodebox.encoding.hex"),
+    BASE64("decodebox.encoding.base64");
 
-    private final String label;
+    private final String messageKey;
 
-    OutputViewMode(String label) {
-        this.label = label;
+    OutputViewMode(String messageKey) {
+        this.messageKey = messageKey;
     }
 
     @Override
     public String toString() {
-        return label;
+        return DecodeBoxMessages.get(messageKey);
     }
 }

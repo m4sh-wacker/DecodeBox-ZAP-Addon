@@ -19,22 +19,24 @@
  */
 package org.owasp.decodebox.zap.runtime;
 
+import org.owasp.decodebox.zap.DecodeBoxMessages;
+
 /** Exception thrown when SDK source loading, verification, initialization, or execution fails. */
 public class DecodeBoxSdkException extends Exception {
 
     public enum ErrorCategory {
-        API("API Error"),
-        TRUST("Trust / Verification Error"),
-        RUNTIME("Runtime Error");
+        API("decodebox.sdk.error.api"),
+        TRUST("decodebox.sdk.error.trust"),
+        RUNTIME("decodebox.sdk.error.runtime");
 
-        private final String displayLabel;
+        private final String messageKey;
 
-        ErrorCategory(String displayLabel) {
-            this.displayLabel = displayLabel;
+        ErrorCategory(String messageKey) {
+            this.messageKey = messageKey;
         }
 
         public String displayLabel() {
-            return displayLabel;
+            return DecodeBoxMessages.get(messageKey);
         }
     }
 

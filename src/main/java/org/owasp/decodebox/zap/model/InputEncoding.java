@@ -19,25 +19,27 @@
  */
 package org.owasp.decodebox.zap.model;
 
+import org.owasp.decodebox.zap.DecodeBoxMessages;
+
 /** Input byte encoding modes matching DecodeBox's input convention. */
 public enum InputEncoding {
-    UTF8("UTF-8"),
-    RAW_BYTES("Raw bytes (Latin-1)"),
-    HEX("Hex"),
-    BASE64("Base64");
+    UTF8("decodebox.encoding.utf8"),
+    RAW_BYTES("decodebox.input.raw"),
+    HEX("decodebox.encoding.hex"),
+    BASE64("decodebox.encoding.base64");
 
-    private final String label;
+    private final String messageKey;
 
-    InputEncoding(String label) {
-        this.label = label;
+    InputEncoding(String messageKey) {
+        this.messageKey = messageKey;
     }
 
     public String label() {
-        return label;
+        return DecodeBoxMessages.get(messageKey);
     }
 
     @Override
     public String toString() {
-        return label;
+        return label();
     }
 }

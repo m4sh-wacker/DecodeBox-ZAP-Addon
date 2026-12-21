@@ -260,6 +260,12 @@ class DecodeBoxPanelTest {
                 () -> {
                     DecodeBoxPanel panel = holder[0];
                     assertTrue(panel.isSdkReady());
+                    assertEquals(
+                            "Input",
+                            panel.getInputArea().getAccessibleContext().getAccessibleName());
+                    assertEquals(
+                            "Output",
+                            panel.getOutputArea().getAccessibleContext().getAccessibleName());
                     assertBinding(panel, Shortcuts.FIND, "focusOpSearch");
                     assertBinding(panel, Shortcuts.RUN, "executeRecipeGlobal");
                     assertBinding(panel, Shortcuts.SIDEBAR, "toggleSidebar");

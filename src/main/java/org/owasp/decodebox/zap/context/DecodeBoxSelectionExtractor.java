@@ -27,6 +27,7 @@ import java.util.Optional;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 import org.owasp.decodebox.zap.ui.DecodeBoxPanel;
 import org.parosproxy.paros.network.HttpMessage;
 
@@ -73,14 +74,18 @@ public final class DecodeBoxSelectionExtractor {
             if (selected == null || selected.isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.of(DecodeBoxSelectionData.fromExactText("Editor Selection", selected));
+            return Optional.of(
+                    DecodeBoxSelectionData.fromExactText(
+                            DecodeBoxMessages.get("decodebox.context.editor"), selected));
         }
         if (component instanceof JTable table) {
             String value = extractSelectedTableValue(table);
             if (value == null || value.isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.of(DecodeBoxSelectionData.fromExactText("Table Selection", value));
+            return Optional.of(
+                    DecodeBoxSelectionData.fromExactText(
+                            DecodeBoxMessages.get("decodebox.context.table"), value));
         }
         return Optional.empty();
     }
