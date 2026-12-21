@@ -347,7 +347,17 @@ class DecodeBoxSettingsAndPanelTest {
                         assertTrue(
                                 labels.stream()
                                         .noneMatch(
-                                                label -> label != null && label.contains("Alt+1")));
+                                                label ->
+                                                        label != null
+                                                                && (label.contains("Alt+1")
+                                                                        || label.contains(
+                                                                                "Alt+3"))));
+                        dialog.validate();
+                        for (var area : findComponentsOfType(dialog, JTextArea.class)) {
+                            assertTrue(
+                                    area.getHeight() >= area.getPreferredSize().height,
+                                    "SDK note must fit in the shortcuts dialog");
+                        }
                         assertTrue(
                                 findComponentsOfType(dialog, JTextArea.class).stream()
                                         .anyMatch(

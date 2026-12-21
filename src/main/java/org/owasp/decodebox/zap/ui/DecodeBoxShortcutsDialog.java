@@ -145,6 +145,8 @@ public class DecodeBoxShortcutsDialog extends JDialog {
 
         body.add(Box.createVerticalStrut(10));
         JTextArea note = new JTextArea(DecodeBoxMessages.get("decodebox.shortcuts.note"));
+        note.setColumns(40);
+        note.setRows(3);
         note.setLineWrap(true);
         note.setWrapStyleWord(true);
         note.setEditable(false);
@@ -192,8 +194,8 @@ public class DecodeBoxShortcutsDialog extends JDialog {
                             }
                         });
 
-        setSize(480, 340);
-        setMinimumSize(new Dimension(400, 280));
+        pack();
+        setMinimumSize(new Dimension(Math.max(480, getWidth()), getHeight()));
         setLocationRelativeTo(owner);
     }
 }

@@ -1152,11 +1152,10 @@ public class DetectionPanel extends JPanel {
                         + (terminus.note() != null && !terminus.note().isBlank()
                                 ? " \u2014 " + terminus.note()
                                 : "");
-        JLabel noteLbl = new JLabel(msg, DecodeBoxIcons.triangleAlert(13, t::warning), JLabel.LEFT);
-        noteLbl.setIconTextGap(7);
-        noteLbl.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
-        noteLbl.setForeground(t.warning());
-        banner.add(noteLbl, BorderLayout.CENTER);
+        banner.add(new JLabel(DecodeBoxIcons.triangleAlert(13, t::warning)), BorderLayout.WEST);
+        banner.add(
+                createWrappedText(msg, DecodeBoxTypography.uiFont(Font.PLAIN, 11f), t.warning()),
+                BorderLayout.CENTER);
 
         boolean canDeeper =
                 ("depth".equalsIgnoreCase(terminus.reason())
@@ -1580,17 +1579,19 @@ public class DetectionPanel extends JPanel {
 
         @Override
         public Dimension preferredLayoutSize(Container target) {
-            return layoutSize(target, true);
+            return layoutSize(target);
         }
 
         @Override
         public Dimension minimumLayoutSize(Container target) {
-            Dimension minimum = layoutSize(target, false);
+            // FlowLayout lays out preferred-size children even in a minimum-size row.
+            // Keep the wrapped height when GridBagLayout needs to shrink the width.
+            Dimension minimum = preferredLayoutSize(target);
             minimum.width -= (getHgap() + 1);
             return minimum;
         }
 
-        private Dimension layoutSize(Container target, boolean preferred) {
+        private Dimension layoutSize(Container target) {
             synchronized (target.getTreeLock()) {
                 Container strip =
                         SwingUtilities.getAncestorOfClass(ScrollableStripContainer.class, target);
@@ -1630,7 +1631,7 @@ public class DetectionPanel extends JPanel {
                 for (int i = 0; i < nmembers; i++) {
                     Component m = target.getComponent(i);
                     if (m.isVisible()) {
-                        Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
+                        Dimension d = m.getPreferredSize();
                         int neededWidth = rowWidth > 0 ? rowWidth + hgap + d.width : d.width;
                         if (neededWidth > maxWidth && rowWidth > 0) {
                             dim.width = Math.max(dim.width, rowWidth);

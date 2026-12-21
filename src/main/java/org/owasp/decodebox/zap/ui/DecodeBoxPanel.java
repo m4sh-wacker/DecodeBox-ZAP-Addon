@@ -21,6 +21,7 @@ package org.owasp.decodebox.zap.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -63,6 +64,7 @@ import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JToggleButton;
@@ -539,8 +541,17 @@ public class DecodeBoxPanel extends AbstractPanel {
         inputEditorPane.setWordWrap(activePreferences.inputWordWrap());
         installFileDropSupport();
 
-        inputSectionPanel = new JPanel(new BorderLayout(0, 0));
-        inputSectionPanel.setMinimumSize(new Dimension(240, 110));
+        inputSectionPanel =
+                new JPanel(new BorderLayout()) {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public Dimension getMinimumSize() {
+                        // Leave a line of input visible when localized controls wrap.
+                        return new Dimension(
+                                240, Math.max(110, inputTopStack.getPreferredSize().height + 36));
+                    }
+                };
         inputSectionPanel.add(inputTopStack, BorderLayout.NORTH);
         inputSectionPanel.add(inputEditorPane, BorderLayout.CENTER);
 
@@ -710,10 +721,28 @@ public class DecodeBoxPanel extends AbstractPanel {
         rightEditorSplit.setDividerSize(4);
         rightEditorSplit.setBorder(BorderFactory.createEmptyBorder());
 
-        JPanel centerTopStack = new JPanel(new BorderLayout(0, 0));
+        JPanel centerTopStack =
+                new JPanel(new BorderLayout()) {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public Dimension getPreferredSize() {
+                        Dimension size = super.getPreferredSize();
+                        if (detectionPanel.isVisible() && centerWorkspacePanel.getHeight() > 0) {
+                            // Scroll the detection details before wrapped controls crowd out the
+                            // editors.
+                            int available =
+                                    centerWorkspacePanel.getHeight()
+                                            - rightEditorSplit.getMinimumSize().height;
+                            int minimum = operationControlBar.getPreferredSize().height + 32;
+                            size.height = Math.min(size.height, Math.max(minimum, available));
+                        }
+                        return size;
+                    }
+                };
         centerTopStack.setOpaque(false);
         centerTopStack.add(operationControlBar, BorderLayout.NORTH);
-        centerTopStack.add(detectionPanel, BorderLayout.SOUTH);
+        centerTopStack.add(detectionPanel, BorderLayout.CENTER);
 
         centerWorkspacePanel.setOpaque(true);
         centerWorkspacePanel.setMinimumSize(new Dimension(MIN_IO_WIDTH, 240));
@@ -3164,8 +3193,7 @@ public class DecodeBoxPanel extends AbstractPanel {
     }
 
     private JPanel createWatermarkPanel() {
-        JPanel outer = new JPanel(new GridBagLayout());
-        outer.setOpaque(true);
+        JPanel outer = new JPanel(new BorderLayout());
         JPanel card = new JPanel(new GridBagLayout());
         card.setOpaque(false);
 
@@ -3196,7 +3224,13 @@ public class DecodeBoxPanel extends AbstractPanel {
         g.insets = new Insets(0, 0, 0, 0);
         card.add(watermarkShortcutsPanel, g);
 
-        outer.add(card);
+        // Keep every hint reachable even when the editor split is short.
+        JScrollPane scroll = new JScrollPane(card);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        outer.add(scroll);
         return outer;
     }
 
@@ -3418,6 +3452,28 @@ public class DecodeBoxPanel extends AbstractPanel {
             add(right);
         }
 
+        // FlowLayout wraps long translated button labels but reports a single row.
+        private int actionHeight(int width) {
+            FlowLayout layout = (FlowLayout) right.getLayout();
+            int gap = layout.getHgap();
+            int available = width - 2 * gap;
+            int used = 0;
+            int row = 0;
+            int height = 2 * layout.getVgap();
+            for (Component child : right.getComponents()) {
+                if (!child.isVisible()) continue;
+                Dimension size = child.getPreferredSize();
+                if (used > 0 && used + gap + size.width > available) {
+                    height += row + layout.getVgap();
+                    used = 0;
+                    row = 0;
+                }
+                used += (used == 0 ? 0 : gap) + size.width;
+                row = Math.max(row, size.height);
+            }
+            return height + row;
+        }
+
         private boolean shouldStackForWidth(int width) {
             if (width <= 0) {
                 return false;
@@ -3443,7 +3499,11 @@ public class DecodeBoxPanel extends AbstractPanel {
             int w = l.width + r.width + in.left + in.right + 12;
             int h =
                     wrap
-                            ? (l.height + r.height + 2 + in.top + in.bottom)
+                            ? (l.height
+                                    + actionHeight(refW - in.left - in.right)
+                                    + 2
+                                    + in.top
+                                    + in.bottom)
                             : (Math.max(l.height, r.height) + in.top + in.bottom);
             return new Dimension(w, h);
         }
@@ -3474,7 +3534,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                 int lw = Math.min(availW, l.width);
                 int lh = Math.max(20, l.height);
                 int rw = availW;
-                int rh = Math.max(22, r.height);
+                int rh = Math.max(22, actionHeight(rw));
                 left.setBounds(in.left, in.top, lw, lh);
                 right.setBounds(in.left, in.top + lh + 2, rw, rh);
             } else {
