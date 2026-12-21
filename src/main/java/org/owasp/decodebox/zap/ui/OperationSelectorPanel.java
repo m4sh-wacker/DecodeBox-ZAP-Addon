@@ -177,7 +177,13 @@ public class OperationSelectorPanel extends JPanel {
 
         searchField = new ZapTextField();
         searchField.setPrompt(DecodeBoxMessages.get("decodebox.ops.search.placeholder"));
-        searchField.setToolTipText(DecodeBoxMessages.get("decodebox.ops.search.tooltip"));
+        searchField.setToolTipText(
+                DecodeBoxMessages.get(
+                        "decodebox.ops.search.tooltip",
+                        Shortcuts.text(Shortcuts.FIND),
+                        KeyEvent.getKeyText(KeyEvent.VK_UP),
+                        KeyEvent.getKeyText(KeyEvent.VK_DOWN),
+                        KeyEvent.getKeyText(KeyEvent.VK_ENTER)));
         searchField.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 12f));
         searchField.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
         searchField.setEnabled(false);
@@ -196,8 +202,9 @@ public class OperationSelectorPanel extends JPanel {
                     searchField.requestFocusInWindow();
                 });
 
-        shortcutHintLabel = new JLabel("Ctrl+K");
-        shortcutHintLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
+        shortcutHintLabel = new JLabel(Shortcuts.text(Shortcuts.FIND));
+        shortcutHintLabel.setFont(
+                DecodeBoxTypography.monoFontFor(shortcutHintLabel.getText(), Font.PLAIN, 10f));
         shortcutHintLabel.setBorder(BorderFactory.createEmptyBorder(1, 5, 1, 5));
 
         JPanel searchRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 3, 2));

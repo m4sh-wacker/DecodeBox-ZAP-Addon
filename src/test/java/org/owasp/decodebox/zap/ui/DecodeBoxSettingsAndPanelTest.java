@@ -333,7 +333,21 @@ class DecodeBoxSettingsAndPanelTest {
                                         List.of(
                                                 "Find an operation",
                                                 "Run operation",
-                                                "Copy output")));
+                                                "Copy output",
+                                                "Toggle sidebar",
+                                                "Toggle Suggestions",
+                                                Shortcuts.text(Shortcuts.FIND),
+                                                Shortcuts.text(Shortcuts.RUN),
+                                                Shortcuts.text(Shortcuts.COPY),
+                                                Shortcuts.text(Shortcuts.SIDEBAR),
+                                                Shortcuts.text(Shortcuts.HINTS),
+                                                Shortcuts.text(Shortcuts.UNDO)
+                                                        + " / "
+                                                        + Shortcuts.text(Shortcuts.REDO))));
+                        assertTrue(
+                                labels.stream()
+                                        .noneMatch(
+                                                label -> label != null && label.contains("Alt+1")));
                         assertTrue(
                                 findComponentsOfType(dialog, JTextArea.class).stream()
                                         .anyMatch(

@@ -29,7 +29,6 @@ import java.awt.Font;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,7 +51,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
@@ -437,9 +435,8 @@ public class RecipePanel extends JPanel {
                         });
         this.argDebounceTimer.setRepeats(false);
 
-        int menuMask = java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
         getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_Z, menuMask), "recipeUndo");
+                .put(Shortcuts.UNDO, "recipeUndo");
         getActionMap()
                 .put(
                         "recipeUndo",
@@ -452,7 +449,7 @@ public class RecipePanel extends JPanel {
                             }
                         });
         getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_Y, menuMask), "recipeRedo");
+                .put(Shortcuts.REDO, "recipeRedo");
         getActionMap()
                 .put(
                         "recipeRedo",

@@ -586,7 +586,9 @@ public class DecodeBoxPanel extends AbstractPanel {
         staleBadgeLabel = new JLabel(DecodeBoxMessages.get("decodebox.output.stale"));
         staleBadgeLabel.setFont(DecodeBoxTypography.monoFont(Font.BOLD, 10f));
         staleBadgeLabel.setBorder(BorderFactory.createEmptyBorder(1, 6, 1, 6));
-        staleBadgeLabel.setToolTipText(DecodeBoxMessages.get("decodebox.output.stale.tooltip"));
+        staleBadgeLabel.setToolTipText(
+                DecodeBoxMessages.get(
+                        "decodebox.output.stale.tooltip", Shortcuts.text(Shortcuts.RUN)));
         staleBadgeLabel.setOpaque(true);
         staleBadgeLabel.setVisible(false);
 
@@ -1640,9 +1642,8 @@ public class DecodeBoxPanel extends AbstractPanel {
     }
 
     private void installShortcuts() {
-        int menuMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
         getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_K, menuMask), "focusOpSearch");
+                .put(Shortcuts.FIND, "focusOpSearch");
         getActionMap()
                 .put(
                         "focusOpSearch",
@@ -1656,7 +1657,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                         });
 
         getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_B, menuMask), "toggleSidebar");
+                .put(Shortcuts.SIDEBAR, "toggleSidebar");
         getActionMap()
                 .put(
                         "toggleSidebar",
@@ -1669,8 +1670,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                             }
                         });
 
-        getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_2, InputEvent.ALT_DOWN_MASK), "actHints");
+        getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(Shortcuts.HINTS, "actHints");
         getActionMap()
                 .put(
                         "actHints",
@@ -1684,7 +1684,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                         });
 
         getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, menuMask), "executeRecipeGlobal");
+                .put(Shortcuts.RUN, "executeRecipeGlobal");
         getActionMap()
                 .put(
                         "executeRecipeGlobal",
@@ -1697,8 +1697,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                             }
                         });
 
-        getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.ALT_DOWN_MASK), "copyOut");
+        getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(Shortcuts.COPY, "copyOut");
         getActionMap()
                 .put(
                         "copyOut",
@@ -1713,6 +1712,10 @@ public class DecodeBoxPanel extends AbstractPanel {
                             }
                         });
 
+        // Keep the input editor’s existing Control+Enter alias on macOS too.
+        getInputArea()
+                .getInputMap(JComponent.WHEN_FOCUSED)
+                .put(Shortcuts.RUN, "executeRecipeInput");
         getInputArea()
                 .getInputMap(JComponent.WHEN_FOCUSED)
                 .put(
@@ -3162,22 +3165,22 @@ public class DecodeBoxPanel extends AbstractPanel {
                 grid,
                 0,
                 DecodeBoxMessages.get("decodebox.output.watermark.shortcut.find"),
-                "Ctrl K");
+                Shortcuts.text(Shortcuts.FIND));
         addShortcutRow(
                 grid,
                 1,
                 DecodeBoxMessages.get("decodebox.output.watermark.shortcut.run"),
-                "Ctrl \u23CE");
+                Shortcuts.text(Shortcuts.RUN));
         addShortcutRow(
                 grid,
                 2,
                 DecodeBoxMessages.get("decodebox.output.watermark.shortcut.copy"),
-                "Alt C");
+                Shortcuts.text(Shortcuts.COPY));
         addShortcutRow(
                 grid,
                 3,
                 DecodeBoxMessages.get("decodebox.output.watermark.shortcut.settings"),
-                "Ctrl B");
+                Shortcuts.text(Shortcuts.SIDEBAR));
         return grid;
     }
 
@@ -3197,7 +3200,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         kg.anchor = GridBagConstraints.EAST;
         kg.insets = new Insets(3, 0, 3, 0);
         JLabel keyCap = new JLabel(key);
-        keyCap.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
+        keyCap.setFont(DecodeBoxTypography.monoFontFor(key, Font.PLAIN, 10f));
         keyCap.setOpaque(true);
         grid.add(keyCap, kg);
     }

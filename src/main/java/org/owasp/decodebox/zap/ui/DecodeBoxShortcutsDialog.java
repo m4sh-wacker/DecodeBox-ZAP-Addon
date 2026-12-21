@@ -95,12 +95,27 @@ public class DecodeBoxShortcutsDialog extends JDialog {
         body.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
         String[][] rows = {
-            {"Ctrl+K", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.find")},
-            {"Ctrl+Enter", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.run")},
-            {"Ctrl+B", DecodeBoxMessages.get("decodebox.header.toggleExplorer")},
-            {"Alt+1 / Alt+2 / Alt+3", "Switch Explorer / Suggestions / Detection Tree"},
-            {"Alt+C", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.copy")},
-            {"Ctrl+Z / Ctrl+Y", "Undo / Redo inside Recipe Workspace"}
+            {
+                Shortcuts.text(Shortcuts.FIND),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.find")
+            },
+            {
+                Shortcuts.text(Shortcuts.RUN),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.run")
+            },
+            {
+                Shortcuts.text(Shortcuts.SIDEBAR),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.settings")
+            },
+            {Shortcuts.text(Shortcuts.HINTS), DecodeBoxMessages.get("decodebox.shortcuts.hints")},
+            {
+                Shortcuts.text(Shortcuts.COPY),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.copy")
+            },
+            {
+                Shortcuts.text(Shortcuts.UNDO) + " / " + Shortcuts.text(Shortcuts.REDO),
+                DecodeBoxMessages.get("decodebox.shortcuts.undoRedo")
+            }
         };
 
         for (String[] pair : rows) {
@@ -116,7 +131,7 @@ public class DecodeBoxShortcutsDialog extends JDialog {
             kbd.setOpaque(true);
             kbd.setBackground(t.secondarySurface());
             kbd.setForeground(t.text());
-            kbd.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11f));
+            kbd.setFont(DecodeBoxTypography.monoFontFor(pair[0], Font.PLAIN, 11f));
             kbd.setBorder(
                     BorderFactory.createCompoundBorder(
                             BorderFactory.createLineBorder(t.border(), 1),

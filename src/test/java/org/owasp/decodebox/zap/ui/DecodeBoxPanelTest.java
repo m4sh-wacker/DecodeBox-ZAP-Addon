@@ -30,6 +30,8 @@ import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.JComponent;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import org.apache.logging.log4j.LogManager;
 import org.junit.jupiter.api.AfterAll;
@@ -52,6 +54,13 @@ import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
 import org.parosproxy.paros.Constant;
 
 class DecodeBoxPanelTest {
+
+    private static void assertBinding(JComponent panel, KeyStroke stroke, String action) {
+        assertEquals(
+                action,
+                panel.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(stroke));
+        assertTrue(panel.getActionMap().get(action) != null);
+    }
 
     @BeforeAll
     static void isolateZapHome(@TempDir Path tempZapHome) {
@@ -251,6 +260,22 @@ class DecodeBoxPanelTest {
                 () -> {
                     DecodeBoxPanel panel = holder[0];
                     assertTrue(panel.isSdkReady());
+                    assertBinding(panel, Shortcuts.FIND, "focusOpSearch");
+                    assertBinding(panel, Shortcuts.RUN, "executeRecipeGlobal");
+                    assertBinding(panel, Shortcuts.SIDEBAR, "toggleSidebar");
+                    assertBinding(panel, Shortcuts.COPY, "copyOut");
+                    assertBinding(panel, Shortcuts.HINTS, "actHints");
+                    assertBinding(panel.getRecipePanel(), Shortcuts.UNDO, "recipeUndo");
+                    assertBinding(panel.getRecipePanel(), Shortcuts.REDO, "recipeRedo");
+                    assertTrue(
+                            panel.getOperationSelector()
+                                    .getSearchField()
+                                    .getToolTipText()
+                                    .contains(Shortcuts.text(Shortcuts.FIND)));
+                    assertTrue(
+                            panel.getExecuteButton()
+                                    .getToolTipText()
+                                    .contains(Shortcuts.text(Shortcuts.RUN)));
                     assertFalse(
                             panel.getExecuteButton().isEnabled(),
                             "Run must stay disabled while recipe.yaml is empty");

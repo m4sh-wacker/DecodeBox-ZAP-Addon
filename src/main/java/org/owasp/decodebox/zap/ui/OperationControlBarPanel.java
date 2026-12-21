@@ -175,7 +175,9 @@ public class OperationControlBarPanel extends JPanel {
                         DecodeBoxMessages.get("decodebox.action.execute"),
                         DecodeBoxIcons.play(11, () -> Color.WHITE));
         runButton.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
-        runButton.setToolTipText(DecodeBoxMessages.get("decodebox.action.execute.tooltip"));
+        runButton.setToolTipText(
+                DecodeBoxMessages.get(
+                        "decodebox.action.execute.tooltip", Shortcuts.text(Shortcuts.RUN)));
         runButton.setEnabled(false);
         runButton.addActionListener(
                 e -> {
@@ -479,9 +481,13 @@ public class OperationControlBarPanel extends JPanel {
         if (hasOp && currentOperation.isFlowControl() && !recipeFallbackAvailable) {
             runButton.setToolTipText(DecodeBoxMessages.get("decodebox.ops.flowcontrol.notice"));
         } else if (recipeFallbackAvailable && !standaloneRunnable) {
-            runButton.setToolTipText(DecodeBoxMessages.get("decodebox.control.runRecipeTooltip"));
+            runButton.setToolTipText(
+                    DecodeBoxMessages.get(
+                            "decodebox.control.runRecipeTooltip", Shortcuts.text(Shortcuts.RUN)));
         } else {
-            runButton.setToolTipText(DecodeBoxMessages.get("decodebox.action.execute.tooltip"));
+            runButton.setToolTipText(
+                    DecodeBoxMessages.get(
+                            "decodebox.action.execute.tooltip", Shortcuts.text(Shortcuts.RUN)));
         }
     }
 
