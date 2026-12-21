@@ -66,7 +66,7 @@ public class DecodeBoxOptionsPanel extends AbstractParamPanel {
 
     @Override
     public String getHelpIndex() {
-        return "decodebox";
+        return "addon.decodebox";
     }
 
     public DecodeBoxSettingsPanel getSettingsPanel() {

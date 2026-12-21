@@ -3,7 +3,7 @@
 <helpset version="2.0" xml:lang="en">
   <title>DecodeBox Add-on</title>
   <maps>
-    <homeID>decodebox</homeID>
+    <homeID>addon.decodebox</homeID>
     <mapref location="map.jhm"/>
   </maps>
   <view>

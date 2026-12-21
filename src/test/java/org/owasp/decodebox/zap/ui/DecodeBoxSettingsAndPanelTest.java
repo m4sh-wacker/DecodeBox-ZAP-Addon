@@ -186,7 +186,7 @@ class DecodeBoxSettingsAndPanelTest {
                     DecodeBoxOptionsPanel options = new DecodeBoxOptionsPanel(controller);
                     try {
                         assertEquals("DecodeBox", options.getName());
-                        assertEquals("decodebox", options.getHelpIndex());
+                        assertEquals("addon.decodebox", options.getHelpIndex());
                         options.initParam(optionsParam);
                         DecodeBoxSettingsPanel settings = options.getSettingsPanel();
                         assertEquals("Ready", settings.getSdkStatusValue().getText());

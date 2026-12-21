@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.zip.ZipFile;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,9 @@ import org.w3c.dom.Element;
 import org.zaproxy.zap.control.AddOn;
 
 class DecodeBoxPackageTest {
+    private static final String HOME = "addon.decodebox";
+    private static final String HELP = "org/owasp/decodebox/zap/resources/help/";
+
     @Test
     void zapCanReadTheManifestAndTheArchiveContainsTheVerifiedSdk() throws Exception {
         Path path = Path.of(System.getProperty("decodebox.archive"));
@@ -71,38 +76,49 @@ class DecodeBoxPackageTest {
 
     @Test
     void defaultHelpSetResolvesTheOptionsTopicAndNavigation() throws Exception {
-        String help = "org/owasp/decodebox/zap/resources/help/";
         try (ZipFile zip = new ZipFile(System.getProperty("decodebox.archive"))) {
             assertEquals(1, zip.stream().filter(entry -> entry.getName().endsWith(".hs")).count());
-            var set = xml(zip, help + "helpset.hs");
+            var set = xml(zip, HELP + "helpset.hs");
             String home = set.getElementsByTagName("homeID").item(0).getTextContent();
-            assertEquals("decodebox", home);
+            assertEquals(HOME, home);
             var mapRef = (Element) set.getElementsByTagName("mapref").item(0);
-            var map = xml(zip, help + mapRef.getAttribute("location"));
-            var topic = (Element) map.getElementsByTagName("mapID").item(0);
-            assertEquals(home, topic.getAttribute("target"));
-            assertTrue(
-                    new String(read(zip, help + topic.getAttribute("url")), UTF_8)
-                            .contains("<h1>OWASP DecodeBox</h1>"));
-
+            assertEquals("map.jhm", mapRef.getAttribute("location"));
             var data = set.getElementsByTagName("data");
             assertEquals(3, data.getLength());
+            var views = new HashSet<String>();
             for (int i = 0; i < data.getLength(); i++) {
-                String file = data.item(i).getTextContent();
-                switch (file) {
-                    case "toc.xml", "index.xml" -> {
-                        var navigation = xml(zip, help + file);
-                        var item =
-                                (Element)
-                                        navigation
-                                                .getElementsByTagName(
-                                                        navigation.getTagName() + "item")
-                                                .item(0);
-                        assertEquals(home, item.getAttribute("target"));
-                    }
-                    case "JavaHelpSearch" ->
-                            assertTrue(read(zip, help + file + "/DOCS").length > 0);
-                    default -> throw new AssertionError(file);
+                views.add(data.item(i).getTextContent());
+            }
+            assertEquals(Set.of("toc.xml", "index.xml", "JavaHelpSearch"), views);
+            assertTrue(read(zip, HELP + "JavaHelpSearch/DOCS").length > 0);
+        }
+    }
+
+    @Test
+    void allHelpTargetsAreNamespacedAndNavigationResolvesToPackagedTopics() throws Exception {
+        try (ZipFile zip = new ZipFile(System.getProperty("decodebox.archive"))) {
+            var topics = xml(zip, HELP + "map.jhm").getElementsByTagName("mapID");
+            var targets = new HashSet<String>();
+            for (int i = 0; i < topics.getLength(); i++) {
+                var topic = (Element) topics.item(i);
+                String target = topic.getAttribute("target");
+                assertTrue(target.equals(HOME) || target.startsWith(HOME + "."), target);
+                assertTrue(targets.add(target), target);
+                byte[] page = read(zip, HELP + topic.getAttribute("url"));
+                assertTrue(page.length > 0, target);
+                if (target.equals(HOME)) {
+                    assertTrue(new String(page, UTF_8).contains("<h1>OWASP DecodeBox</h1>"));
+                }
+            }
+            assertTrue(targets.contains(HOME));
+            for (String file : Set.of("toc.xml", "index.xml")) {
+                var navigation = xml(zip, HELP + file);
+                var items = navigation.getElementsByTagName(navigation.getTagName() + "item");
+                assertTrue(items.getLength() > 0, file);
+                assertEquals(HOME, ((Element) items.item(0)).getAttribute("target"));
+                for (int i = 0; i < items.getLength(); i++) {
+                    String target = ((Element) items.item(i)).getAttribute("target");
+                    assertTrue(targets.contains(target), target);
                 }
             }
         }
