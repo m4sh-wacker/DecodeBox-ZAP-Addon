@@ -21,7 +21,6 @@ package org.owasp.decodebox.zap.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -180,6 +179,7 @@ public class DecodeBoxPanel extends AbstractPanel {
     // Right Collapsible Column (Recipe Explorer)
     private final RecipePanel recipePanel;
     private final JSplitPane outerMainSplit;
+    private final JScrollPane workspaceScroll;
     private final JSplitPane recipeAndIoSplit;
 
     // Input Editor Pane
@@ -217,7 +217,7 @@ public class DecodeBoxPanel extends AbstractPanel {
     private final JButton useOutputAsInputButton;
     private final JButton copyOutputButton;
     private final JButton clearOutputButton;
-    private final JLabel outputNoticeLabel;
+    private final WrappedLabel outputNoticeLabel;
     private final JPanel outputWatermarkPanel;
     private final JLabel watermarkLogoLabel;
     private final JLabel watermarkOrgLabel;
@@ -283,11 +283,15 @@ public class DecodeBoxPanel extends AbstractPanel {
     private ExecutionMode executionMode = ExecutionMode.NONE;
     private boolean sdkReady;
     private boolean bakeBusy;
+    private boolean manualInspection;
+    private boolean cancelled;
     private boolean outputFromDetection;
     private boolean outputStale;
     private boolean outputMaximised;
     private boolean sidebarOpen;
     private boolean recipePanelOpen;
+    // In a narrow dock, allow the user to choose which collapsed pane to reopen.
+    private transient JPanel narrowPane;
     private boolean verticalSplitInitialized;
     private int lastSidebarDividerLocation = DEFAULT_SIDEBAR_WIDTH;
     private int lastRecipeWidth = DEFAULT_RECIPE_WIDTH;
@@ -354,7 +358,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                         DecodeBoxIcons.panelLeft(12, () -> activeTheme.mutedText()));
         explorerToggleButton.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 10.5f));
         explorerToggleButton.setToolTipText(DecodeBoxMessages.get("decodebox.rail.explorer"));
-        explorerToggleButton.addActionListener(e -> setSidebarOpen(!sidebarOpen));
+        explorerToggleButton.addActionListener(e -> setSidebarOpen(!leftSidebarPanel.isVisible()));
 
         recipeToggleButton =
                 new JButton(
@@ -362,16 +366,6 @@ public class DecodeBoxPanel extends AbstractPanel {
                         DecodeBoxIcons.panelRight(12, () -> activeTheme.mutedText()));
         recipeToggleButton.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 10.5f));
         recipeToggleButton.setToolTipText(DecodeBoxMessages.get("decodebox.recipe.title"));
-        recipeToggleButton.addActionListener(e -> setRecipePanelOpen(!recipePanelOpen));
-
-        JPanel headerLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 5));
-        headerLeft.setOpaque(false);
-        headerLeft.add(brandMarkLabel);
-        headerLeft.add(brandOrgLabel);
-        headerLeft.add(brandNameLabel);
-        headerLeft.add(zapAddonBadgeLabel);
-        headerLeft.add(explorerToggleButton);
-        headerLeft.add(recipeToggleButton);
 
         sdkStatusDotLabel = new JLabel(DecodeBoxIcons.statusDot(8, () -> activeTheme.warning()));
         sdkSourceBadgeLabel = new JLabel(DecodeBoxMessages.get("decodebox.header.sdk.source.none"));
@@ -415,18 +409,22 @@ public class DecodeBoxPanel extends AbstractPanel {
         settingsButton.setPreferredSize(new Dimension(26, 26));
         settingsButton.addActionListener(e -> openSettingsDialog(false));
 
-        JPanel headerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 4));
-        headerRight.setOpaque(false);
-        headerRight.add(sdkStatusPillPanel);
-        headerRight.add(retryInitButton);
-        headerRight.add(shortcutsButton);
-        headerRight.add(themeToggleButton);
-        headerRight.add(settingsButton);
-
-        headerPanel = new JPanel(new BorderLayout(8, 0));
-        headerPanel.setPreferredSize(new Dimension(100, 36));
-        headerPanel.add(headerLeft, BorderLayout.WEST);
-        headerPanel.add(headerRight, BorderLayout.EAST);
+        headerPanel =
+                new ResponsiveBar(
+                        6,
+                        List.of(
+                                brandMarkLabel,
+                                brandOrgLabel,
+                                brandNameLabel,
+                                zapAddonBadgeLabel,
+                                explorerToggleButton,
+                                recipeToggleButton),
+                        List.of(
+                                sdkStatusPillPanel,
+                                retryInitButton,
+                                shortcutsButton,
+                                themeToggleButton,
+                                settingsButton));
 
         // 2. Left Column: Operations Explorer (~250px initial, collapsible & resizable)
         operationSelector = new OperationSelectorPanel();
@@ -475,11 +473,6 @@ public class DecodeBoxPanel extends AbstractPanel {
                                 "decodebox.input.meta", PayloadCodec.formatByteSize(0), 0));
         inputMetaLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
 
-        JPanel inputTitleGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 3));
-        inputTitleGroup.setOpaque(false);
-        inputTitleGroup.add(inputTitleLabel);
-        inputTitleGroup.add(inputMetaLabel);
-
         inputEncodingCombo = new JComboBox<>(InputEncoding.values());
         inputEncodingCombo
                 .getAccessibleContext()
@@ -513,16 +506,12 @@ public class DecodeBoxPanel extends AbstractPanel {
                         DecodeBoxMessages.get("decodebox.input.clear"),
                         DecodeBoxIcons.close(11, () -> activeTheme.mutedText()));
 
-        JPanel inputActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
-        inputActions.setOpaque(false);
-        inputActions.add(inputEncodingCombo);
-        inputActions.add(inputWrapCheck);
-        inputActions.add(pasteInputBtn);
-        inputActions.add(openFileInputBtn);
-        inputActions.add(copyInputBtn);
-        inputActions.add(clearInputBtn);
-
-        inputToolbarPanel = new ResponsiveToolbarPanel(inputTitleGroup, inputActions);
+        inputToolbarPanel =
+                new ResponsiveBar(
+                        5,
+                        List.of(inputTitleLabel, inputMetaLabel),
+                        List.of(inputEncodingCombo, inputWrapCheck),
+                        List.of(pasteInputBtn, openFileInputBtn, copyInputBtn, clearInputBtn));
         inputToolbarPanel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
 
         JPanel inputTopStack = new JPanel(new BorderLayout(0, 0));
@@ -612,14 +601,6 @@ public class DecodeBoxPanel extends AbstractPanel {
         staleBadgeLabel.setOpaque(true);
         staleBadgeLabel.setVisible(false);
 
-        JPanel outputTitleGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 3));
-        outputTitleGroup.setOpaque(false);
-        outputTitleGroup.add(outputTitleLabel);
-        outputTitleGroup.add(outputTypeChip);
-        outputTitleGroup.add(outputSourceBadgeLabel);
-        outputTitleGroup.add(outputMetaLabel);
-        outputTitleGroup.add(staleBadgeLabel);
-
         outputViewCombo = new JComboBox<>(OutputViewMode.values());
         outputViewCombo
                 .getAccessibleContext()
@@ -649,18 +630,24 @@ public class DecodeBoxPanel extends AbstractPanel {
                         DecodeBoxMessages.get("decodebox.output.clear"),
                         DecodeBoxIcons.close(11, () -> activeTheme.mutedText()));
 
-        JPanel outputActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
-        outputActions.setOpaque(false);
-        outputActions.add(outputViewCombo);
-        outputActions.add(outputWrapCheck);
-        outputActions.add(useOutputAsInputButton);
-        outputActions.add(copyOutputButton);
-        outputActions.add(clearOutputButton);
-
-        outputToolbarPanel = new ResponsiveToolbarPanel(outputTitleGroup, outputActions);
+        outputToolbarPanel =
+                new ResponsiveBar(
+                        5,
+                        List.of(
+                                outputTitleLabel,
+                                outputTypeChip,
+                                outputSourceBadgeLabel,
+                                outputMetaLabel,
+                                staleBadgeLabel),
+                        List.of(outputViewCombo, outputWrapCheck),
+                        List.of(useOutputAsInputButton, copyOutputButton, clearOutputButton));
         outputToolbarPanel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
 
-        outputNoticeLabel = new JLabel("");
+        outputNoticeLabel = new WrappedLabel("");
+        outputNoticeLabel.setLineWrap(true);
+        outputNoticeLabel.setWrapStyleWord(true);
+        outputNoticeLabel.setEditable(false);
+        outputNoticeLabel.setFocusable(false);
         outputNoticeLabel.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
         outputNoticeLabel.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
         outputNoticeLabel.setOpaque(true);
@@ -709,8 +696,16 @@ public class DecodeBoxPanel extends AbstractPanel {
         outputCenterHost.add(outputWatermarkPanel);
         outputCenterHost.add(outputEditorPane);
 
-        outputSectionPanel = new JPanel(new BorderLayout(0, 0));
-        outputSectionPanel.setMinimumSize(new Dimension(240, 120));
+        outputSectionPanel =
+                new JPanel(new BorderLayout()) {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public Dimension getMinimumSize() {
+                        return new Dimension(
+                                240, Math.max(120, outputTopStack.getPreferredSize().height + 36));
+                    }
+                };
         outputSectionPanel.add(outputTopStack, BorderLayout.NORTH);
         outputSectionPanel.add(outputCenterHost, BorderLayout.CENTER);
 
@@ -782,7 +777,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         statusStateLabel.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11f));
 
         statusErrorLabel = new JLabel(DecodeBoxMessages.get("decodebox.status.errors", 0));
-        statusErrorLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
+        statusErrorLabel.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
         statusErrorLabel.setOpaque(false);
         statusErrorLabel.setBorder(BorderFactory.createEmptyBorder(1, 6, 1, 6));
 
@@ -797,16 +792,15 @@ public class DecodeBoxPanel extends AbstractPanel {
                                         : "decodebox.status.autoRunOff"),
                         DecodeBoxIcons.zap(11, () -> activeTheme.statusFg()));
         statusAutoBakeButton.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
-        statusAutoBakeButton.setBorderPainted(false);
+        statusAutoBakeButton.setBorder(BorderFactory.createEmptyBorder(2, 3, 2, 3));
         statusAutoBakeButton.setContentAreaFilled(false);
-        statusAutoBakeButton.setFocusPainted(false);
-        statusAutoBakeButton.setMargin(new Insets(0, 6, 0, 6));
+        statusAutoBakeButton.setIconTextGap(5);
         statusAutoBakeButton.setToolTipText(
                 DecodeBoxMessages.get("decodebox.action.autoBake.tooltip"));
         statusAutoBakeButton.addActionListener(e -> setAutoBakeEnabled(!isAutoBakeEnabled()));
 
         statusDurationLabel = new JLabel("");
-        statusDurationLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
+        statusDurationLabel.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
 
         statusIoLabel =
                 new JLabel(
@@ -814,37 +808,57 @@ public class DecodeBoxPanel extends AbstractPanel {
                                 "decodebox.status.io",
                                 PayloadCodec.formatByteSize(0),
                                 PayloadCodec.formatByteSize(0)));
-        statusIoLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
+        statusIoLabel.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
 
         statusEncodingLabel = new JLabel(InputEncoding.UTF8.label());
-        statusEncodingLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
+        statusEncodingLabel.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
 
         statusSdkLabel = new JLabel(DecodeBoxMessages.get("decodebox.header.sdk.source.none"));
-        statusSdkLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
+        statusSdkLabel.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
 
-        JPanel statusLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 3));
-        statusLeft.setOpaque(false);
-        statusLeft.add(statusStateLabel);
-        statusLeft.add(statusErrorLabel);
-        statusLeft.add(statusOpLabel);
-        statusLeft.add(statusAutoBakeButton);
-
-        JPanel statusRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 3));
-        statusRight.setOpaque(false);
-        statusRight.add(statusIoLabel);
-        statusRight.add(statusDurationLabel);
-        statusRight.add(statusEncodingLabel);
-        statusRight.add(statusSdkLabel);
-
-        statusBar = new JPanel(new BorderLayout());
-        statusBar.setOpaque(true);
-        statusBar.setPreferredSize(new Dimension(100, 24));
-        statusBar.add(statusLeft, BorderLayout.WEST);
-        statusRight.setOpaque(false);
-        statusBar.add(statusRight, BorderLayout.EAST);
+        statusBar =
+                new ResponsiveBar(
+                        10,
+                        List.of(
+                                statusStateLabel,
+                                statusErrorLabel,
+                                statusOpLabel,
+                                statusAutoBakeButton),
+                        List.of(
+                                statusIoLabel,
+                                statusDurationLabel,
+                                statusEncodingLabel,
+                                statusSdkLabel));
+        statusBar.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
 
         add(headerPanel, BorderLayout.NORTH);
-        add(outerMainSplit, BorderLayout.CENTER);
+        // A short dock (or a tall argument drawer) must leave both editors reachable.
+        JPanel workspace =
+                new JPanel(new BorderLayout()) {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public Dimension getPreferredSize() {
+                        int controls =
+                                outputMaximised
+                                        ? 0
+                                        : operationControlBar.getPreferredSize().height
+                                                + (detectionPanel.isVisible() ? 32 : 0);
+                        int width = MIN_IO_WIDTH;
+                        if (!outputMaximised
+                                && narrowPane != null
+                                && DecodeBoxPanel.this.getWidth() < NARROW_WIDTH_THRESHOLD) {
+                            width += narrowPane.getMinimumSize().width + 4;
+                        }
+                        return new Dimension(
+                                width, controls + rightEditorSplit.getMinimumSize().height);
+                    }
+                };
+        workspace.add(outerMainSplit);
+        workspaceScroll = new JScrollPane(workspace);
+        workspaceScroll.setBorder(BorderFactory.createEmptyBorder());
+        workspaceScroll.getVerticalScrollBar().setUnitIncrement(20);
+        add(workspaceScroll, BorderLayout.CENTER);
         add(statusBar, BorderLayout.SOUTH);
 
         installListeners();
@@ -1043,6 +1057,7 @@ public class DecodeBoxPanel extends AbstractPanel {
             setOutputMaximised(false);
         }
         this.sidebarOpen = open;
+        narrowPane = open ? leftSidebarPanel : null;
         applyActivityAndLayoutState(true);
     }
 
@@ -1055,6 +1070,7 @@ public class DecodeBoxPanel extends AbstractPanel {
             setOutputMaximised(false);
         }
         this.recipePanelOpen = open;
+        narrowPane = open ? recipePanel : null;
         applyActivityAndLayoutState(true);
     }
 
@@ -1062,8 +1078,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         if (outputMaximised) {
             setOutputMaximised(false);
         }
-        this.sidebarOpen = true;
-        applyActivityAndLayoutState(true);
+        setSidebarOpen(true);
         operationSelector.focusSearch();
     }
 
@@ -1573,7 +1588,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                     scheduleParamSave();
                     operationSelector.setPersonalLists(
                             param.getFavourites(), param.getRecentOperations());
-                    if (!recipePanelOpen) {
+                    if (!recipePanel.isVisible()) {
                         setRecipePanelOpen(true);
                     }
                     executionMode = ExecutionMode.RECIPE;
@@ -1628,6 +1643,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                     applyRecipeSteps(next);
                 });
 
+        recipeToggleButton.addActionListener(e -> setRecipePanelOpen(!recipePanel.isVisible()));
         recipePanel.setOnRunRequested(this::runRecipe);
         recipePanel.setOnStepOnceRequested(this::stepRecipeOnce);
         recipePanel.setOnAddOperationRequested(
@@ -1668,12 +1684,15 @@ public class DecodeBoxPanel extends AbstractPanel {
                 });
         detectionPanel.setOnDismissed(
                 () -> {
+                    boolean interrupted = manualInspection && pendingInspection != null;
                     cancelAnalysis();
                     inspectionInput = null;
                     operationControlBar.setHintsActive(false);
                     if (recipePanel.getStepCount() == 0 && outputFromDetection) {
                         clearOutput();
                     }
+                    cancelled = interrupted;
+                    updateStatusBarText();
                 });
 
         outputViewCombo.addActionListener(e -> renderOutput());
@@ -1725,7 +1744,7 @@ public class DecodeBoxPanel extends AbstractPanel {
 
                             @Override
                             public void actionPerformed(ActionEvent e) {
-                                setSidebarOpen(!sidebarOpen);
+                                setSidebarOpen(!leftSidebarPanel.isVisible());
                             }
                         });
 
@@ -1829,11 +1848,14 @@ public class DecodeBoxPanel extends AbstractPanel {
     @Override
     public void doLayout() {
         super.doLayout();
+        workspaceScroll.doLayout();
+        workspaceScroll.getViewport().doLayout();
+        workspaceScroll.getViewport().getView().doLayout();
         adjustResponsiveSplitDividers();
     }
 
     private void adjustResponsiveSplitDividers() {
-        int totalWidth = getWidth();
+        int totalWidth = outerMainSplit.getWidth();
         if (totalWidth <= 0) {
             return;
         }
@@ -1844,14 +1866,20 @@ public class DecodeBoxPanel extends AbstractPanel {
         boolean effectiveSidebarOpen = sidebarOpen;
         boolean effectiveRecipeOpen = recipePanelOpen;
         if (totalWidth < NARROW_WIDTH_THRESHOLD) {
-            effectiveRecipeOpen = false;
-            if (totalWidth < 560) {
-                effectiveSidebarOpen = false;
-            }
+            effectiveRecipeOpen = recipePanelOpen && narrowPane == recipePanel;
+            effectiveSidebarOpen =
+                    sidebarOpen
+                            && !effectiveRecipeOpen
+                            && (totalWidth >= 560 || narrowPane == leftSidebarPanel);
+        } else {
+            narrowPane = null;
         }
 
         suppressSplitTracking = true;
         try {
+            boolean changed =
+                    leftSidebarPanel.isVisible() != effectiveSidebarOpen
+                            || recipePanel.isVisible() != effectiveRecipeOpen;
             if (leftSidebarPanel.isVisible() != effectiveSidebarOpen) {
                 leftSidebarPanel.setVisible(effectiveSidebarOpen);
                 outerMainSplit.setDividerSize(effectiveSidebarOpen ? 4 : 0);
@@ -1861,6 +1889,7 @@ public class DecodeBoxPanel extends AbstractPanel {
                 recipeAndIoSplit.setDividerSize(effectiveRecipeOpen ? 4 : 0);
             }
 
+            if (changed) styleHeaderToggleButtons();
             int remAfterSidebar = totalWidth;
             if (effectiveSidebarOpen) {
                 int minNeedRight =
@@ -2037,6 +2066,7 @@ public class DecodeBoxPanel extends AbstractPanel {
     }
 
     private void inputChanged(boolean immediate) {
+        cancelled = false;
         cancelAnalysis();
         cancelPendingBakeState();
         bakedSinceEdit = false;
@@ -2139,6 +2169,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         long token = bakeSeq.get();
         long expectedGen =
                 engine instanceof GraalJsDecodeBoxEngine gj ? gj.getRuntimeGeneration() : 0L;
+        cancelled = false;
         bakeBusy = true;
         updateActionStates();
         updateStatusBarText();
@@ -2195,6 +2226,11 @@ public class DecodeBoxPanel extends AbstractPanel {
                         ? engine.inspect(inputBytes, depth)
                         : engine.submitLiveInspect(inputBytes, depth);
         pendingInspection = fut;
+        manualInspection = manual;
+        if (manual) {
+            cancelled = false;
+            updateStatusBarText();
+        }
         fut.whenComplete(
                 (result, error) ->
                         SwingUtilities.invokeLater(
@@ -2207,6 +2243,13 @@ public class DecodeBoxPanel extends AbstractPanel {
                                             || (engine instanceof GraalJsDecodeBoxEngine gj
                                                     && gj.getRuntimeGeneration() != expectedGen)) {
                                         return;
+                                    }
+                                    if (manual) {
+                                        cancelled =
+                                                error != null
+                                                        && unwrapCause(error)
+                                                                instanceof CancellationException;
+                                        updateStatusBarText();
                                     }
                                     if (error != null) {
                                         inspectionInput = null;
@@ -2301,6 +2344,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         long token = bakeSeq.get();
         long expectedGen =
                 engine instanceof GraalJsDecodeBoxEngine gj ? gj.getRuntimeGeneration() : 0L;
+        cancelled = false;
         bakeBusy = true;
         recipePanel.setRunning(true);
         updateActionStates();
@@ -2333,7 +2377,8 @@ public class DecodeBoxPanel extends AbstractPanel {
 
         if (error != null) {
             Throwable cause = unwrapCause(error);
-            if (!(cause instanceof CancellationException)) {
+            cancelled = cause instanceof CancellationException;
+            if (!cancelled) {
                 recipePanel.setStepError(null, cause.getMessage());
                 showOutputError(cause);
             }
@@ -2397,8 +2442,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         }
         cancelPendingBakeState();
         executionMode = ExecutionMode.RECIPE;
-        recipePanelOpen = true;
-        applyActivityAndLayoutState(true);
+        setRecipePanelOpen(true);
 
         DecodeBoxParam param = controller.getParam();
         for (RecipeStepInfo step : steps) {
@@ -2523,6 +2567,7 @@ public class DecodeBoxPanel extends AbstractPanel {
     }
 
     private void clearOutput() {
+        cancelled = false;
         cancelPendingRender();
         currentOutputPayload = null;
         currentErrorMessage = null;
@@ -2716,7 +2761,7 @@ public class DecodeBoxPanel extends AbstractPanel {
             byteSummary =
                     DecodeBoxMessages.get(
                             "decodebox.input.invalidSummary",
-                            String.valueOf(text.length()),
+                            text.codePointCount(0, text.length()),
                             getInputEncoding().label());
         }
         int lines = text.isEmpty() ? 0 : getInputArea().getLineCount();
@@ -2771,8 +2816,6 @@ public class DecodeBoxPanel extends AbstractPanel {
     private void applyResponsiveHeaderAndStatusWidth(int totalWidth) {
         boolean narrowHeader = totalWidth > 0 && totalWidth < 940;
         boolean narrowStatus = totalWidth > 0 && totalWidth < 1000;
-        boolean ultraNarrowStatus = totalWidth > 0 && totalWidth < 720;
-        boolean hideSdkInStatus = totalWidth > 0 && totalWidth < 600;
 
         String headerVersion = narrowHeader ? compactHeaderVersionText : fullHeaderVersionText;
         if (!headerVersion.equals(sdkVersionLabel.getText())) {
@@ -2783,8 +2826,6 @@ public class DecodeBoxPanel extends AbstractPanel {
         if (!statusSdk.equals(statusSdkLabel.getText())) {
             statusSdkLabel.setText(statusSdk);
         }
-        statusSdkLabel.setVisible(!hideSdkInStatus);
-        statusEncodingLabel.setVisible(!ultraNarrowStatus);
     }
 
     private void updateActionStates() {
@@ -2861,6 +2902,16 @@ public class DecodeBoxPanel extends AbstractPanel {
             stateIcon =
                     DecodeBoxIcons.alertCircle(
                             12, () -> activeTheme == null ? Color.WHITE : activeTheme.statusFg());
+        } else if (manualInspection && pendingInspection != null) {
+            stateText =
+                    DecodeBoxMessages.get(
+                            detectionPanel.isLayersExpanded()
+                                    ? "decodebox.status.autodecoding"
+                                    : "decodebox.status.detecting");
+            stateIcon = DecodeBoxIcons.refresh(12, () -> activeTheme.statusFg());
+        } else if (cancelled) {
+            stateText = DecodeBoxMessages.get("decodebox.status.cancelled");
+            stateIcon = DecodeBoxIcons.close(12, () -> activeTheme.statusFg());
         } else {
             stateText = DecodeBoxMessages.get("decodebox.status.ready");
         }
@@ -2872,9 +2923,6 @@ public class DecodeBoxPanel extends AbstractPanel {
         statusErrorLabel.setOpaque(hasError);
         if (hasError) {
             statusErrorLabel.setText(DecodeBoxMessages.get("decodebox.status.errorsOne"));
-            if (activeTheme != null) {
-                statusErrorLabel.setBackground(activeTheme.error());
-            }
         } else {
             statusErrorLabel.setText(DecodeBoxMessages.get("decodebox.status.errors", 0));
         }
@@ -2891,14 +2939,14 @@ public class DecodeBoxPanel extends AbstractPanel {
         }
         DecodeBoxUiStyle.configureButton(
                 explorerToggleButton,
-                sidebarOpen
+                leftSidebarPanel.isVisible()
                         ? DecodeBoxUiStyle.ButtonVariant.SECONDARY
                         : DecodeBoxUiStyle.ButtonVariant.GHOST,
                 new Insets(2, 7, 2, 7),
                 () -> activeTheme);
         DecodeBoxUiStyle.configureButton(
                 recipeToggleButton,
-                recipePanelOpen
+                recipePanel.isVisible()
                         ? DecodeBoxUiStyle.ButtonVariant.SECONDARY
                         : DecodeBoxUiStyle.ButtonVariant.GHOST,
                 new Insets(2, 7, 2, 7),
@@ -2915,7 +2963,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         headerPanel.setBorder(
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createMatteBorder(0, 0, 1, 0, t.border()),
-                        BorderFactory.createEmptyBorder(0, 8, 0, 8)));
+                        BorderFactory.createEmptyBorder(4, 12, 5, 12)));
         brandOrgLabel.setForeground(t.accentText());
         brandNameLabel.setForeground(t.text());
         zapAddonBadgeLabel.setBackground(t.surface());
@@ -2977,7 +3025,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         inputToolbarPanel.setBorder(
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createMatteBorder(0, 0, 1, 0, t.border()),
-                        BorderFactory.createEmptyBorder(2, 6, 2, 6)));
+                        BorderFactory.createEmptyBorder(4, 10, 4, 10)));
         inputTitleLabel.setForeground(t.faintText());
         inputMetaLabel.setForeground(t.faintText());
         DecodeBoxUiStyle.styleComboBox(inputEncodingCombo, () -> activeTheme);
@@ -3007,7 +3055,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         outputToolbarPanel.setBorder(
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createMatteBorder(0, 0, 1, 0, t.border()),
-                        BorderFactory.createEmptyBorder(2, 6, 2, 6)));
+                        BorderFactory.createEmptyBorder(4, 10, 4, 10)));
         outputTitleLabel.setForeground(t.faintText());
         outputTypeChip.setBackground(t.secondarySurface());
         outputTypeChip.setForeground(t.mutedText());
@@ -3047,7 +3095,8 @@ public class DecodeBoxPanel extends AbstractPanel {
         // Accent Status Bar (#9d4edd / #5a189a, white fg)
         statusBar.setBackground(t.statusBg());
         statusStateLabel.setForeground(t.statusFg());
-        statusErrorLabel.setBackground(t.error());
+        // The darker error red maintains contrast against white status text in both themes.
+        statusErrorLabel.setBackground(DecodeBoxTheme.LIGHT.error());
         statusErrorLabel.setForeground(t.statusFg());
         statusOpLabel.setForeground(t.statusFg());
         statusAutoBakeButton.setForeground(t.statusFg());
@@ -3429,125 +3478,5 @@ public class DecodeBoxPanel extends AbstractPanel {
             return "";
         }
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
-    /**
-     * Responsive toolbar strip that keeps left title metadata and right action controls on one row
-     * on wide viewports and wraps actions cleanly onto a second row below the title when narrow,
-     * preventing horizontal text overlap.
-     */
-    private static final class ResponsiveToolbarPanel extends JPanel {
-
-        private static final long serialVersionUID = 1L;
-        private final JPanel left;
-        private final JPanel right;
-        private boolean stacked;
-
-        ResponsiveToolbarPanel(JPanel left, JPanel right) {
-            super(null);
-            this.left = left;
-            this.right = right;
-            setOpaque(true);
-            add(left);
-            add(right);
-        }
-
-        // FlowLayout wraps long translated button labels but reports a single row.
-        private int actionHeight(int width) {
-            FlowLayout layout = (FlowLayout) right.getLayout();
-            int gap = layout.getHgap();
-            int available = width - 2 * gap;
-            int used = 0;
-            int row = 0;
-            int height = 2 * layout.getVgap();
-            for (Component child : right.getComponents()) {
-                if (!child.isVisible()) continue;
-                Dimension size = child.getPreferredSize();
-                if (used > 0 && used + gap + size.width > available) {
-                    height += row + layout.getVgap();
-                    used = 0;
-                    row = 0;
-                }
-                used += (used == 0 ? 0 : gap) + size.width;
-                row = Math.max(row, size.height);
-            }
-            return height + row;
-        }
-
-        private boolean shouldStackForWidth(int width) {
-            if (width <= 0) {
-                return false;
-            }
-            Insets in = getInsets();
-            int avail = Math.max(80, width - in.left - in.right);
-            int minSingleRow = left.getPreferredSize().width + right.getPreferredSize().width + 8;
-            return avail < minSingleRow;
-        }
-
-        @Override
-        public Dimension getPreferredSize() {
-            Insets in = getInsets();
-            Dimension l = left.getPreferredSize();
-            Dimension r = right.getPreferredSize();
-            int refW =
-                    getWidth() > 0
-                            ? getWidth()
-                            : (getParent() != null && getParent().getWidth() > 0
-                                    ? getParent().getWidth()
-                                    : 600);
-            boolean wrap = shouldStackForWidth(refW);
-            int w = l.width + r.width + in.left + in.right + 12;
-            int h =
-                    wrap
-                            ? (l.height
-                                    + actionHeight(refW - in.left - in.right)
-                                    + 2
-                                    + in.top
-                                    + in.bottom)
-                            : (Math.max(l.height, r.height) + in.top + in.bottom);
-            return new Dimension(w, h);
-        }
-
-        @Override
-        public void doLayout() {
-            Insets in = getInsets();
-            int w = getWidth();
-            int h = getHeight();
-            int availW = Math.max(40, w - in.left - in.right);
-            Dimension l = left.getPreferredSize();
-            Dimension r = right.getPreferredSize();
-            boolean nextStacked = shouldStackForWidth(w);
-            if (right.getLayout() instanceof FlowLayout fl) {
-                fl.setAlignment(nextStacked ? FlowLayout.LEFT : FlowLayout.RIGHT);
-            }
-            if (nextStacked != stacked) {
-                stacked = nextStacked;
-                SwingUtilities.invokeLater(
-                        () -> {
-                            if (getParent() != null) {
-                                getParent().revalidate();
-                                getParent().doLayout();
-                            }
-                        });
-            }
-            if (nextStacked) {
-                int lw = Math.min(availW, l.width);
-                int lh = Math.max(20, l.height);
-                int rw = availW;
-                int rh = Math.max(22, actionHeight(rw));
-                left.setBounds(in.left, in.top, lw, lh);
-                right.setBounds(in.left, in.top + lh + 2, rw, rh);
-            } else {
-                int availH = Math.max(20, h - in.top - in.bottom);
-                int lw = Math.min(availW, l.width);
-                int rw = Math.min(Math.max(20, availW - lw - 4), r.width);
-                left.setBounds(in.left, in.top + Math.max(0, (availH - l.height) / 2), lw, availH);
-                right.setBounds(
-                        Math.max(in.left + lw + 4, w - in.right - rw),
-                        in.top + Math.max(0, (availH - r.height) / 2),
-                        rw,
-                        availH);
-            }
-        }
     }
 }

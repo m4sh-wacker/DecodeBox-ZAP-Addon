@@ -284,18 +284,19 @@ public final class RecipeLibraryCodec {
             if (importedArg == null) {
                 return null;
             }
-            byName.put(importedArg.name, importedArg);
+            if (byName.putIfAbsent(importedArg.name, importedArg) != null) {
+                return null;
+            }
         }
 
         List<OperationArgInfo> normalizedArgs = new ArrayList<>(op.getArgs().size());
         for (OperationArgInfo def : op.getArgs()) {
             ImportedArg found = byName.get(def.getName());
             Object normalizedValue =
-                    found != null ? normalizeArgValue(def, found.value) : def.getValue();
+                    found != null && def.acceptsValue(found.value) ? found.value : def.getValue();
             String normalizedToggle = def.getToggleValue();
             if (found != null && found.toggleValue != null) {
-                if (def.getToggleValues().isEmpty()
-                        || def.getToggleValues().contains(found.toggleValue)) {
+                if (def.getToggleValues().contains(found.toggleValue)) {
                     normalizedToggle = found.toggleValue;
                 }
             }
@@ -343,37 +344,6 @@ public final class RecipeLibraryCodec {
 
         String toggleValue = map.get("toggleValue") instanceof String tv ? tv : null;
         return new ImportedArg(name, map.get("value"), toggleValue);
-    }
-
-    private static Object normalizeArgValue(OperationArgInfo def, Object rawValue) {
-        ArgType type = def.getType();
-        Object fallback = def.getValue();
-        return switch (type) {
-            case STRING, TEXTAREA, TOGGLE_STRING -> rawValue instanceof String s ? s : fallback;
-            case OPTION -> {
-                if (!(rawValue instanceof String s)) {
-                    yield fallback;
-                }
-                if (!def.getOptions().isEmpty() && !def.getOptions().contains(s)) {
-                    yield fallback;
-                }
-                yield s;
-            }
-            case NUMBER -> {
-                if (!(rawValue instanceof Number num) || !Double.isFinite(num.doubleValue())) {
-                    yield fallback;
-                }
-                double v = num.doubleValue();
-                if (def.getMin() != null && v < def.getMin()) {
-                    yield fallback;
-                }
-                if (def.getMax() != null && v > def.getMax()) {
-                    yield fallback;
-                }
-                yield rawValue;
-            }
-            case BOOLEAN -> rawValue instanceof Boolean b ? b : fallback;
-        };
     }
 
     private static boolean allStrings(List<?> list) {

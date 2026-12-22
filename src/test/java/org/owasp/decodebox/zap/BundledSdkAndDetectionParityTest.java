@@ -436,7 +436,11 @@ class BundledSdkAndDetectionParityTest {
                                     panel,
                                     "One layer of Hex around a Base64. What is left is too short to judge, so there is no saying whether anything is still wrapped around it."),
                             "Expected website explain prose for truncated Hex -> Base64 chain");
+                    assertFalse(hasTextInComponent(panel, "More layers may exist"));
+                    panel.setLayersExpanded(true);
+                    panel.doLayout();
                     assertTrue(hasTextInComponent(panel, "More layers may exist"));
+                    panel.setLayersExpanded(false);
 
                     panel.showInspection(jwtInspect);
                     panel.doLayout();

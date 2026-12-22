@@ -175,7 +175,7 @@ class DecodeBoxSettingsAndPanelTest {
                     assertTrue(panel.isSdkReady());
                     assertEquals("SDK: Bundled", panel.getSdkSourceBadgeLabel().getText());
                     assertEquals(
-                            "1 ops", panel.getOperationSelector().getCountBadgeLabel().getText());
+                            "1 op", panel.getOperationSelector().getCountBadgeLabel().getText());
                     assertFalse(panel.getOperationSelector().isCategoryExpanded("Data format"));
                 });
 

@@ -293,10 +293,7 @@ public class RecipePanel extends JPanel {
         subRight.add(saveButton);
         subRight.add(clearButton);
 
-        subHeader = new JPanel(new BorderLayout(4, 0));
-        subHeader.setOpaque(true);
-        subHeader.add(subLeft, BorderLayout.WEST);
-        subHeader.add(subRight, BorderLayout.EAST);
+        subHeader = new ResponsiveBar(4, List.of(subLeft), List.of(subRight));
 
         // Error banner when SDK reports step error
         errorBannerArea = new JTextArea();
@@ -414,11 +411,7 @@ public class RecipePanel extends JPanel {
         footerRight.setOpaque(false);
         footerRight.add(runButton);
 
-        footerPanel = new JPanel(new BorderLayout(4, 0));
-        footerPanel.setOpaque(true);
-        footerPanel.setPreferredSize(new Dimension(100, 38));
-        footerPanel.add(footerLeft, BorderLayout.WEST);
-        footerPanel.add(footerRight, BorderLayout.EAST);
+        footerPanel = new ResponsiveBar(4, List.of(footerLeft), List.of(footerRight));
 
         add(topStack, BorderLayout.NORTH);
         add(viewDeck, BorderLayout.CENTER);
@@ -847,7 +840,15 @@ public class RecipePanel extends JPanel {
                 sb.append("    args:\n");
                 for (OperationArgInfo arg : nonDefaults) {
                     sb.append("      ").append(arg.getName()).append(": ");
-                    sb.append(formatYamlScalar(arg.getValue())).append('\n');
+                    Object value =
+                            arg.getToggleValue() == null
+                                    ? arg.getValue()
+                                    : Map.of(
+                                            "value",
+                                            arg.getValue(),
+                                            "format",
+                                            arg.getToggleValue());
+                    sb.append(JsonCodec.stringify(value)).append('\n');
                 }
             }
         }
@@ -1189,7 +1190,7 @@ public class RecipePanel extends JPanel {
         nameBtn.setFont(DecodeBoxTypography.monoFont(isFlow ? Font.ITALIC : Font.PLAIN, 11.5f));
         nameBtn.setForeground(step.disabled ? t.faintText() : (isFlow ? t.warning() : t.text()));
         if (op != null && !op.getDescription().isBlank()) {
-            nameBtn.setToolTipText(op.getDescription());
+            nameBtn.setToolTipText(op.getName() + " — " + op.getDescription());
         }
         nameBtn.setBorderPainted(false);
         nameBtn.setContentAreaFilled(false);
@@ -1368,7 +1369,7 @@ public class RecipePanel extends JPanel {
         List<Object> rawList;
         if (parsedValue instanceof List<?> list) {
             rawList = new ArrayList<>(list);
-        } else if (parsedValue instanceof Map<?, ?> map && map.containsKey("steps")) {
+        } else if (parsedValue instanceof Map<?, ?> map && map.get("steps") instanceof List<?>) {
             rawList = JsonCodec.asList(map.get("steps"));
         } else {
             throw new IllegalArgumentException(
@@ -1379,10 +1380,37 @@ public class RecipePanel extends JPanel {
             Map<String, Object> m = JsonCodec.asMap(rawList.get(i));
             String opId = JsonCodec.asString(m, "op", JsonCodec.asString(m, "opId", ""));
             boolean disabled = JsonCodec.asBoolean(m, "disabled", false);
-            Map<String, Object> argsObj = JsonCodec.asMap(m.get("args"));
+            Map<String, Object> argsObj = readArguments(m.getOrDefault("args", Map.of()), i);
             out.add(buildValidatedStep(i, opId, disabled, argsObj, cat));
         }
         return out;
+    }
+
+    private static Map<String, Object> readArguments(Object args, int idx) {
+        if (args instanceof Map<?, ?>) {
+            return JsonCodec.asMap(args);
+        }
+        if (args instanceof List<?> list) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (Object entry : list) {
+                Map<String, Object> arg = JsonCodec.asMap(entry);
+                if (!(arg.get("name") instanceof String name)
+                        || values.containsKey(name)
+                        || !arg.containsKey("value")
+                        || arg.get("value") == null) {
+                    throw new IllegalArgumentException(
+                            DecodeBoxMessages.get("decodebox.recipe.invalidArgs", idx + 1));
+                }
+                Object value = arg.get("value");
+                if (arg.get("toggleValue") != null) {
+                    value = Map.of("value", value, "format", arg.get("toggleValue"));
+                }
+                values.put(name, value);
+            }
+            return values;
+        }
+        throw new IllegalArgumentException(
+                DecodeBoxMessages.get("decodebox.recipe.invalidArgs", idx + 1));
     }
 
     private static List<RecipeStepInfo> parseYamlRecipe(String text, OperationCatalogue cat) {
@@ -1415,7 +1443,11 @@ public class RecipePanel extends JPanel {
             } else if (inArgs && line.contains(":")) {
                 int colon = line.indexOf(':');
                 String k = unquoteYaml(line.substring(0, colon).trim());
-                String v = unquoteYaml(line.substring(colon + 1).trim());
+                String v = line.substring(colon + 1).trim();
+                if (curArgs.containsKey(k)) {
+                    throw new IllegalArgumentException(
+                            DecodeBoxMessages.get("decodebox.recipe.invalidArgs", out.size() + 1));
+                }
                 curArgs.put(k, parseYamlScalar(v));
             } else if (line.contains(":")) {
                 inArgs = false;
@@ -1470,7 +1502,19 @@ public class RecipePanel extends JPanel {
         List<OperationArgInfo> resolved = new ArrayList<>(def.getArgs().size());
         for (OperationArgInfo base : def.getArgs()) {
             if (argOverrides != null && argOverrides.containsKey(base.getName())) {
-                resolved.add(base.withValue(argOverrides.get(base.getName())));
+                Object value = argOverrides.get(base.getName());
+                String format = base.getToggleValue();
+                if (value instanceof Map<?, ?> toggle) {
+                    format = toggle.get("format") instanceof String s ? s : null;
+                    if (format == null || !base.getToggleValues().contains(format)) {
+                        throw invalidArgument(idx, base);
+                    }
+                    value = toggle.get("value");
+                }
+                if (!base.acceptsValue(value)) {
+                    throw invalidArgument(idx, base);
+                }
+                resolved.add(base.withToggle(format, value));
             } else {
                 resolved.add(base);
             }
@@ -1478,22 +1522,9 @@ public class RecipePanel extends JPanel {
         return new RecipeStepInfo(generateUid(def.getId()), def.getId(), resolved, disabled);
     }
 
-    private static String formatYamlScalar(Object v) {
-        if (v == null) {
-            return "\"\"";
-        }
-        if (v instanceof Boolean || v instanceof Number) {
-            return String.valueOf(v);
-        }
-        String s = String.valueOf(v);
-        if (s.isEmpty()
-                || s.contains(":")
-                || s.contains("#")
-                || s.contains("\n")
-                || s.trim().length() != s.length()) {
-            return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
-        }
-        return s;
+    private static IllegalArgumentException invalidArgument(int idx, OperationArgInfo arg) {
+        return new IllegalArgumentException(
+                DecodeBoxMessages.get("decodebox.recipe.invalidArg", idx + 1, arg.getName()));
     }
 
     private static String unquoteYaml(String s) {
@@ -1509,6 +1540,12 @@ public class RecipePanel extends JPanel {
     }
 
     private static Object parseYamlScalar(String s) {
+        if (s.startsWith("\"") || s.startsWith("{")) {
+            return JsonCodec.parse(s);
+        }
+        if (s.startsWith("'")) {
+            return unquoteYaml(s);
+        }
         if ("true".equalsIgnoreCase(s) || "false".equalsIgnoreCase(s)) {
             return Boolean.parseBoolean(s);
         }

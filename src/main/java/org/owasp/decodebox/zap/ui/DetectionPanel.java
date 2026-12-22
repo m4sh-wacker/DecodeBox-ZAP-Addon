@@ -480,8 +480,15 @@ public class DetectionPanel extends JPanel {
             addSection(buildAlternativesPanel(layersWithAlts, t));
         }
 
-        // 6. Incomplete / Analyse Deeper banner
-        if (!stripCollapsed && terminus != null && !terminus.complete()) {
+        // The summary already explains short output. Keep the full SDK note with the
+        // layer details, but always surface actionable limits and failures.
+        if (!stripCollapsed
+                && terminus != null
+                && !terminus.complete()
+                && (layersExpanded
+                        || decoded.isEmpty()
+                        || explanation == null
+                        || !"tooShort".equals(terminus.reason()))) {
             addSection(buildIncompleteBanner(terminus, insp.decodeDepthUsed(), t));
         }
     }
@@ -701,20 +708,6 @@ public class DetectionPanel extends JPanel {
                         renderAll();
                     });
             actions.add(insightsBtn);
-        }
-
-        if (attachedHintsPanel != null) {
-            JButton hintsBtn =
-                    createGhostButton(
-                            DecodeBoxMessages.get("decodebox.detect.hintsToggle"),
-                            hintsExpanded,
-                            t);
-            hintsBtn.setIcon(
-                    DecodeBoxIcons.sparkles(
-                            11, () -> hintsExpanded ? t.accentText() : t.mutedText()));
-            hintsBtn.setToolTipText(DecodeBoxMessages.get("decodebox.detect.hintsTooltip"));
-            hintsBtn.addActionListener(e -> setHintsExpanded(!hintsExpanded));
-            actions.add(hintsBtn);
         }
 
         JButton collapseBtn = createGhostButton("", false, t);

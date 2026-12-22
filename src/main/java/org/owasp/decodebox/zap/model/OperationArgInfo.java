@@ -156,6 +156,21 @@ public final class OperationArgInfo {
         return (label != null && !label.isEmpty()) ? label + ": " + option : option;
     }
 
+    /** Validate against the installed catalogue, never the options or bounds in an import. */
+    public boolean acceptsValue(Object candidate) {
+        return switch (type) {
+            case STRING, TEXTAREA, TOGGLE_STRING -> candidate instanceof String;
+            case OPTION ->
+                    candidate instanceof String s && (options.isEmpty() || options.contains(s));
+            case NUMBER ->
+                    candidate instanceof Number n
+                            && Double.isFinite(n.doubleValue())
+                            && (min == null || n.doubleValue() >= min)
+                            && (max == null || n.doubleValue() <= max);
+            case BOOLEAN -> candidate instanceof Boolean;
+        };
+    }
+
     public OperationArgInfo withValue(Object nextValue) {
         return new OperationArgInfo(
                 name,

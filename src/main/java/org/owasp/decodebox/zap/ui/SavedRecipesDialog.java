@@ -246,7 +246,19 @@ public class SavedRecipesDialog extends JDialog {
         topSection.add(Box.createVerticalStrut(4));
         topSection.add(statusLabel);
 
-        listPanel = new JPanel();
+        listPanel =
+                new JPanel() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public Dimension getPreferredSize() {
+                        Dimension size = super.getPreferredSize();
+                        if (getParent() != null && getParent().getWidth() > 0) {
+                            size.width = getParent().getWidth();
+                        }
+                        return size;
+                    }
+                };
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
         listPanel.setOpaque(true);
         listPanel.setBackground(t.bg());
@@ -485,7 +497,12 @@ public class SavedRecipesDialog extends JDialog {
                 DecodeBoxMessages.get("decodebox.library.savedCount", recipes.size()));
         exportAllButton.setEnabled(!recipes.isEmpty());
         if (recipes.isEmpty()) {
-            JLabel empty = new JLabel(DecodeBoxMessages.get("decodebox.library.empty"));
+            WrappedLabel empty = new WrappedLabel(DecodeBoxMessages.get("decodebox.library.empty"));
+            empty.setLineWrap(true);
+            empty.setWrapStyleWord(true);
+            empty.setEditable(false);
+            empty.setFocusable(false);
+            empty.setOpaque(false);
             empty.setFont(DecodeBoxTypography.uiFont(Font.ITALIC, 12f));
             empty.setForeground(t.faintText());
             empty.setBorder(BorderFactory.createEmptyBorder(20, 12, 20, 12));
@@ -514,6 +531,7 @@ public class SavedRecipesDialog extends JDialog {
         JLabel title = new JLabel(recipe.name());
         title.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
         title.setForeground(t.text());
+        title.setToolTipText(recipe.name());
 
         StringBuilder chainDesc = new StringBuilder();
         for (int i = 0; i < recipe.steps().size(); i++) {
@@ -530,6 +548,7 @@ public class SavedRecipesDialog extends JDialog {
         JLabel sub = new JLabel(chainDesc.toString());
         sub.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
         sub.setForeground(t.faintText());
+        sub.setToolTipText(chainDesc.toString());
 
         JPanel left = new JPanel();
         left.setOpaque(false);

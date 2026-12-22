@@ -3,6 +3,17 @@ All notable changes to this add-on will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Changed
+- Bundle the official DecodeBox SDK v0.4.0 (API 1.0.0, 504 operations). Preserve binary input when passing operations and recipes to the SDK.
+
+### Fixed
+- Package the default JavaHelp set and use the `addon.decodebox` target for Options help and navigation.
+- Keep the full short-output note in the layer details and show Suggestions once in the toolbar.
+- Align status information, group toolbar controls when space is limited, and use singular and plural labels. Validate edited recipe arguments and preserve quoted strings and toggle formats.
+- Match shortcut hints to platform key bindings and localize workbench messages.
+
 ## [0.1.3] - 2026-12-14
 
 ### Changed
