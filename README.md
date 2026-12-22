@@ -24,8 +24,8 @@ Use ZAP 2.16.0 or later with Java 17 or later.
 2. Download the `.zap` file from the [latest release](https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases/latest).
 3. Choose **File → Load Add-on File…** and select the downloaded file.
 
-The add-on bundles the official DecodeBox SDK and runs it locally through GraalJS.
-Once installed, DecodeBox works offline.
+The add-on bundles the [official DecodeBox SDK v0.4.0](https://github.com/OWASP/DecodeBox/releases/tag/v0.4.0) and runs it locally through GraalJS.
+Once installed, DecodeBox works offline. See the [SDK notice](src/main/resources/decodebox/SDK-NOTICE.txt) for the archive, checksum and licenses.
 
 ## Project Leader
 

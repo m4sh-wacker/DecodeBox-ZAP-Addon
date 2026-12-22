@@ -320,8 +320,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
                 });
     }
 
-    // SDK inputOf() maps typed arrays to a Latin-1 byte string. Passing the same immutable
-    // snapshot directly avoids a host array read and boxed interop call for every byte.
+    // Transport one character per byte to avoid boxed host array access. The bridge restores
+    // Uint8Array for operations and recipes, where the SDK distinguishes text from bytes.
     private static String snapshotInput(byte[] bytes) {
         return bytes == null ? "" : new String(bytes, StandardCharsets.ISO_8859_1);
     }

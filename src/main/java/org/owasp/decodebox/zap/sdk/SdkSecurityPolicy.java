@@ -32,7 +32,7 @@ import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
 public final class SdkSecurityPolicy {
 
     public static final String SDK_SHA256 =
-            "a9270ab3bd025ccc344e269869efcae831aeaeb5a5103cdc1d2563098832266c";
+            "234011aae90d5aaeaa194e3ddb9b9e4e2cab0ea137ce7df69a5d2e1ad9e08d8d";
     public static final int SUPPORTED_API_MAJOR = 1;
     public static final int MAX_SDK_BYTES = 10 * 1024 * 1024;
 

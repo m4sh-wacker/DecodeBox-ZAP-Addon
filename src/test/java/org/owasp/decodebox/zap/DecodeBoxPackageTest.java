@@ -54,9 +54,16 @@ class DecodeBoxPackageTest {
         assertTrue(addon.getIdsAddOnDependencies().contains("graaljs"));
 
         try (ZipFile zip = new ZipFile(path.toFile())) {
-            String sdk =
-                    SdkSecurityPolicy.validateAndDecodeBundleBytes(
-                            read(zip, BundledSdk.RESOURCE.substring(1)), path.toString());
+            byte[] packaged = read(zip, BundledSdk.RESOURCE.substring(1));
+            assertEquals(1_185_621, packaged.length);
+            assertArrayEquals(
+                    java.nio.file.Files.readAllBytes(
+                            Path.of("src/main/resources/decodebox/decodebox.js")),
+                    packaged);
+            assertEquals(
+                    "234011aae90d5aaeaa194e3ddb9b9e4e2cab0ea137ce7df69a5d2e1ad9e08d8d",
+                    SdkSecurityPolicy.SDK_SHA256);
+            String sdk = SdkSecurityPolicy.validateAndDecodeBundleBytes(packaged, path.toString());
             assertEquals(BundledSdk.load(), sdk);
             assertTrue(sdk.contains("The OWASP Foundation and the OWASP DecodeBox contributors"));
             assertTrue(sdk.contains("Apache License"));
@@ -64,8 +71,8 @@ class DecodeBoxPackageTest {
             assertTrue(sdk.contains("## whatwg-url"));
             String notice = new String(read(zip, "decodebox/SDK-NOTICE.txt"), UTF_8);
             assertTrue(notice.contains(SdkSecurityPolicy.SDK_SHA256));
-            assertTrue(notice.contains("b02360a62e41c101887cc4a579a67800ee29d34d"));
-            assertTrue(notice.contains("v0.3.5"));
+            assertTrue(notice.contains("44cd2128bccbd742f5bc4f6446ad25671939bbe2"));
+            assertTrue(notice.contains("v0.4.0"));
             try (var bridge =
                     ExtensionDecodeBox.class.getResourceAsStream("/decodebox/zap-bridge.js")) {
                 assertNotNull(bridge);
