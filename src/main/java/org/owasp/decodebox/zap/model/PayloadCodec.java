@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,6 +26,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HexFormat;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 
 /**
  * Lossless conversion between Java text/bytes and DecodeBox's byte-string representation.
@@ -133,12 +134,14 @@ public final class PayloadCodec {
 
     public static String formatByteSize(long n) {
         if (n < 1024) {
-            return n + (n == 1 ? " byte" : " bytes");
+            return DecodeBoxMessages.get(
+                    n == 1 ? "decodebox.size.byte" : "decodebox.size.bytes", String.valueOf(n));
         }
         if (n < 1024L * 1024L) {
-            return String.format("%.1f KB", n / 1024.0);
+            return DecodeBoxMessages.get("decodebox.size.kb", String.format("%.1f", n / 1024.0));
         }
-        return String.format("%.1f MB", n / (1024.0 * 1024.0));
+        return DecodeBoxMessages.get(
+                "decodebox.size.mb", String.format("%.1f", n / (1024.0 * 1024.0)));
     }
 
     public static int countLines(String text) {
@@ -173,9 +176,10 @@ public final class PayloadCodec {
             char c = text.charAt(i);
             if (c > 0xFF) {
                 throw new IllegalArgumentException(
-                        String.format(
-                                "Raw bytes mode only accepts U+0000..U+00FF characters (found U+%04X at position %d). Switch Input encoding to UTF-8 or Hex.",
-                                (int) c, i));
+                        DecodeBoxMessages.get(
+                                "decodebox.input.invalidLatin1",
+                                String.format("%04X", (int) c),
+                                String.valueOf(i)));
             }
             out[i] = (byte) c;
         }
@@ -196,13 +200,13 @@ public final class PayloadCodec {
                 }
                 if (Character.digit(c, 16) < 0) {
                     throw new IllegalArgumentException(
-                            "Invalid hexadecimal character '" + c + "' in input.");
+                            DecodeBoxMessages.get("decodebox.input.invalidHex", c));
                 }
                 cleaned.append(c);
             }
         }
         if (cleaned.length() % 2 != 0) {
-            throw new IllegalArgumentException("Hex input must contain an even number of digits.");
+            throw new IllegalArgumentException(DecodeBoxMessages.get("decodebox.input.oddHex"));
         }
         return COMPACT_HEX.parseHex(cleaned.toString());
     }
@@ -219,7 +223,8 @@ public final class PayloadCodec {
         try {
             return Base64.getDecoder().decode(normalized);
         } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Invalid Base64 input: " + ex.getMessage(), ex);
+            throw new IllegalArgumentException(
+                    DecodeBoxMessages.get("decodebox.input.invalidBase64", ex.getMessage()), ex);
         }
     }
 

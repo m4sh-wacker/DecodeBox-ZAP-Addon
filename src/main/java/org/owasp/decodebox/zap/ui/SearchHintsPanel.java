@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -359,8 +359,7 @@ public class SearchHintsPanel extends JPanel {
 
         JLabel loc =
                 new JLabel(
-                        "depth "
-                                + flag.depth()
+                        DecodeBoxMessages.get("decodebox.search.depth", flag.depth())
                                 + (flag.path().isEmpty() ? "" : " · " + flag.path()));
         loc.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
         loc.setForeground(t.faintText());
@@ -473,8 +472,7 @@ public class SearchHintsPanel extends JPanel {
                                         safePreview, 70);
         JLabel pathLbl =
                 new JLabel(
-                        "depth "
-                                + hint.depth()
+                        DecodeBoxMessages.get("decodebox.search.depth", hint.depth())
                                 + (hint.path().isEmpty() ? "" : " · " + hint.path())
                                 + preview);
         pathLbl.setHorizontalAlignment(SwingConstants.LEFT);

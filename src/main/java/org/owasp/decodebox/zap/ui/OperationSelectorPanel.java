@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -176,8 +176,17 @@ public class OperationSelectorPanel extends JPanel {
         searchIconLabel.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 2));
 
         searchField = new ZapTextField();
+        searchField
+                .getAccessibleContext()
+                .setAccessibleName(DecodeBoxMessages.get("decodebox.header.quickSearch"));
         searchField.setPrompt(DecodeBoxMessages.get("decodebox.ops.search.placeholder"));
-        searchField.setToolTipText(DecodeBoxMessages.get("decodebox.ops.search.tooltip"));
+        searchField.setToolTipText(
+                DecodeBoxMessages.get(
+                        "decodebox.ops.search.tooltip",
+                        Shortcuts.text(Shortcuts.FIND),
+                        KeyEvent.getKeyText(KeyEvent.VK_UP),
+                        KeyEvent.getKeyText(KeyEvent.VK_DOWN),
+                        KeyEvent.getKeyText(KeyEvent.VK_ENTER)));
         searchField.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 12f));
         searchField.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
         searchField.setEnabled(false);
@@ -196,8 +205,9 @@ public class OperationSelectorPanel extends JPanel {
                     searchField.requestFocusInWindow();
                 });
 
-        shortcutHintLabel = new JLabel("Ctrl+K");
-        shortcutHintLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
+        shortcutHintLabel = new JLabel(Shortcuts.text(Shortcuts.FIND));
+        shortcutHintLabel.setFont(
+                DecodeBoxTypography.monoFontFor(shortcutHintLabel.getText(), Font.PLAIN, 10f));
         shortcutHintLabel.setBorder(BorderFactory.createEmptyBorder(1, 5, 1, 5));
 
         JPanel searchRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 3, 2));
@@ -266,7 +276,7 @@ public class OperationSelectorPanel extends JPanel {
         if (!hasOps) {
             selectedOperation = null;
             matchedOperationCount = 0;
-            countBadgeLabel.setText("0 ops");
+            countBadgeLabel.setText(DecodeBoxMessages.get("decodebox.ops.count.total", 0));
             listModel.clear();
             emptyStateLabel.setText(DecodeBoxMessages.get("decodebox.ops.none"));
             explorerScroll.setViewportView(emptyStateLabel);
@@ -928,7 +938,7 @@ public class OperationSelectorPanel extends JPanel {
                     trailingLabel.setText(opEntry.matchedAlias());
                 } else if (op.isFlowControl()) {
                     trailingLabel.setForeground(t.warning());
-                    trailingLabel.setText("recipe");
+                    trailingLabel.setText(DecodeBoxMessages.get("decodebox.ops.recipe"));
                 } else {
                     trailingLabel.setText("");
                 }

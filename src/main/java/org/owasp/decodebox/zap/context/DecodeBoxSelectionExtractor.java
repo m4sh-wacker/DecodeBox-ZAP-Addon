@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,6 +27,7 @@ import java.util.Optional;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 import org.owasp.decodebox.zap.ui.DecodeBoxPanel;
 import org.parosproxy.paros.network.HttpMessage;
 
@@ -73,14 +74,18 @@ public final class DecodeBoxSelectionExtractor {
             if (selected == null || selected.isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.of(DecodeBoxSelectionData.fromExactText("Editor Selection", selected));
+            return Optional.of(
+                    DecodeBoxSelectionData.fromExactText(
+                            DecodeBoxMessages.get("decodebox.context.editor"), selected));
         }
         if (component instanceof JTable table) {
             String value = extractSelectedTableValue(table);
             if (value == null || value.isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.of(DecodeBoxSelectionData.fromExactText("Table Selection", value));
+            return Optional.of(
+                    DecodeBoxSelectionData.fromExactText(
+                            DecodeBoxMessages.get("decodebox.context.table"), value));
         }
         return Optional.empty();
     }

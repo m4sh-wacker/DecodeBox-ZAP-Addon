@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -527,6 +527,7 @@ public final class DecodeBoxUiStyle {
                                     list, value, index, isSelected, cellHasFocus);
             DecodeBoxTheme t = themeSupplier.get();
             lbl.setOpaque(true);
+            lbl.setToolTipText(index >= 0 ? lbl.getText() : null);
             lbl.setBorder(BorderFactory.createEmptyBorder(3, 7, 3, 7));
             if (isSelected) {
                 lbl.setBackground(t.listActive());

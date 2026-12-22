@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -482,14 +483,24 @@ public class ArgumentsPanel extends JPanel {
                 if (initialChoice != null) {
                     combo.setSelectedItem(initialChoice);
                 }
-                if (arg.getHint() != null && !arg.getHint().isBlank()) {
-                    combo.setToolTipText(arg.getHint());
-                }
+                Runnable updateTooltip =
+                        () -> {
+                            String selected = Objects.toString(combo.getSelectedItem(), "");
+                            combo.setToolTipText(
+                                    arg.getHint() == null || arg.getHint().isBlank()
+                                            ? selected
+                                            : selected + " — " + arg.getHint());
+                        };
+                updateTooltip.run();
                 if (compactInline) {
                     combo.setPrototypeDisplayValue(new OptionChoice("", "Standard (RFC 4648)"));
                     combo.setMinimumSize(new Dimension(60, 24));
                 }
-                combo.addActionListener(e -> notifyArgumentsChanged());
+                combo.addActionListener(
+                        e -> {
+                            updateTooltip.run();
+                            notifyArgumentsChanged();
+                        });
                 addLabeledControl(arg, combo, row);
 
                 accessors.add(
@@ -562,10 +573,10 @@ public class ArgumentsPanel extends JPanel {
                                     spinner.commitEdit();
                                 } catch (ParseException ex) {
                                     throw new IllegalArgumentException(
-                                            "Invalid numeric value for '"
-                                                    + arg.getName()
-                                                    + "': "
-                                                    + ex.getMessage(),
+                                            DecodeBoxMessages.get(
+                                                    "decodebox.args.invalidNumber",
+                                                    arg.getName(),
+                                                    ex.getMessage()),
                                             ex);
                                 }
                                 Object val = spinner.getValue();

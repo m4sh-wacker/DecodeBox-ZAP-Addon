@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -39,6 +39,7 @@ import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 import org.owasp.decodebox.zap.model.BakeResultInfo;
 import org.owasp.decodebox.zap.model.CtfReportInfo;
 import org.owasp.decodebox.zap.model.DetectionCandidate;
@@ -80,7 +81,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             if (!future.isDone()) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.GRAALJS_INIT_FAILED,
-                        "DecodeBox SDK promise did not settle on the GraalJS context.");
+                        DecodeBoxMessages.get("decodebox.sdk.promise"));
             }
             return future.join();
         }
@@ -97,7 +98,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         CompletableFuture<T> submit(long submittedGeneration, Callable<T> task) {
             if (closed.get()) {
                 return CompletableFuture.failedFuture(
-                        new DecodeBoxSdkException("DecodeBox runtime has been closed."));
+                        new DecodeBoxSdkException(DecodeBoxMessages.get("decodebox.sdk.closed")));
             }
             CompletableFuture<T> future = new CompletableFuture<>();
             boolean needSchedule;
@@ -120,7 +121,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
                     if (failed != null) {
                         failed.future.completeExceptionally(
                                 new DecodeBoxSdkException(
-                                        "DecodeBox runtime is unavailable.", rejected));
+                                        DecodeBoxMessages.get("decodebox.sdk.runtimeUnavailable"),
+                                        rejected));
                     }
                 }
             }
@@ -223,7 +225,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             return CompletableFuture.failedFuture(
                     new DecodeBoxSdkException(
                             DecodeBoxSdkException.INVALID_INPUT,
-                            "Operation ID must not be blank."));
+                            DecodeBoxMessages.get("decodebox.sdk.blankOperation")));
         }
         return submitTask(task);
     }
@@ -236,7 +238,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             return CompletableFuture.failedFuture(
                     new DecodeBoxSdkException(
                             DecodeBoxSdkException.INVALID_INPUT,
-                            "Operation ID must not be blank."));
+                            DecodeBoxMessages.get("decodebox.sdk.blankOperation")));
         }
         return liveBakeSlot.submit(runtimeGeneration.get(), task);
     }
@@ -247,7 +249,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         if (task == null) {
             return CompletableFuture.failedFuture(
                     new DecodeBoxSdkException(
-                            DecodeBoxSdkException.INVALID_INPUT, "No recipe steps to execute."));
+                            DecodeBoxSdkException.INVALID_INPUT,
+                            DecodeBoxMessages.get("decodebox.sdk.noSteps")));
         }
         return submitTask(task);
     }
@@ -259,7 +262,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         if (task == null) {
             return CompletableFuture.failedFuture(
                     new DecodeBoxSdkException(
-                            DecodeBoxSdkException.INVALID_INPUT, "No recipe steps to execute."));
+                            DecodeBoxSdkException.INVALID_INPUT,
+                            DecodeBoxMessages.get("decodebox.sdk.noSteps")));
         }
         return liveBakeSlot.submit(runtimeGeneration.get(), task);
     }
@@ -316,8 +320,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
                 });
     }
 
-    // SDK inputOf() maps typed arrays to a Latin-1 byte string. Passing the same immutable
-    // snapshot directly avoids a host array read and boxed interop call for every byte.
+    // Transport one character per byte to avoid boxed host array access. The bridge restores
+    // Uint8Array for operations and recipes, where the SDK distinguishes text from bytes.
     private static String snapshotInput(byte[] bytes) {
         return bytes == null ? "" : new String(bytes, StandardCharsets.ISO_8859_1);
     }
@@ -410,7 +414,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
     private <T> CompletableFuture<T> submitTask(Callable<T> task) {
         if (closed.get()) {
             return CompletableFuture.failedFuture(
-                    new DecodeBoxSdkException("DecodeBox runtime has been closed."));
+                    new DecodeBoxSdkException(DecodeBoxMessages.get("decodebox.sdk.closed")));
         }
         CompletableFuture<T> future = new CompletableFuture<>();
         try {
@@ -428,14 +432,15 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
                     });
         } catch (RuntimeException rejected) {
             future.completeExceptionally(
-                    new DecodeBoxSdkException("DecodeBox runtime is unavailable.", rejected));
+                    new DecodeBoxSdkException(
+                            DecodeBoxMessages.get("decodebox.sdk.runtimeUnavailable"), rejected));
         }
         return future;
     }
 
     private SdkInitResult ensureActiveInitialized() throws DecodeBoxSdkException {
         if (closed.get()) {
-            throw new DecodeBoxSdkException("DecodeBox runtime has been closed.");
+            throw new DecodeBoxSdkException(DecodeBoxMessages.get("decodebox.sdk.closed"));
         }
         if (cachedInit != null) {
             return cachedInit;
@@ -444,7 +449,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         StagedRuntime staged = stageBundleOnWorker(BundledSdk.load());
         if (closed.get()) {
             closeQuietly(staged.engine());
-            throw new DecodeBoxSdkException("DecodeBox runtime has been closed.");
+            throw new DecodeBoxSdkException(DecodeBoxMessages.get("decodebox.sdk.closed"));
         }
         this.scriptEngine = staged.engine();
         this.invocable = staged.invocable();
@@ -464,7 +469,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
 
     private StagedRuntime stageBundleOnWorker(String script) throws DecodeBoxSdkException {
         if (closed.get()) {
-            throw new DecodeBoxSdkException("DecodeBox runtime has been closed.");
+            throw new DecodeBoxSdkException(DecodeBoxMessages.get("decodebox.sdk.closed"));
         }
         ScriptEngine engine = null;
         try {
@@ -472,7 +477,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             if (!(engine instanceof Invocable inv)) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.GRAALJS_INIT_FAILED,
-                        "GraalJS ScriptEngine does not implement javax.script.Invocable.");
+                        DecodeBoxMessages.get("decodebox.sdk.invocable"));
             }
 
             try {
@@ -480,10 +485,10 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             } catch (ScriptException ex) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                        "Invalid JavaScript SDK bundle from "
-                                + BundledSdk.RESOURCE
-                                + ": "
-                                + ex.getMessage(),
+                        DecodeBoxMessages.get(
+                                "decodebox.sdk.invalidBundle",
+                                BundledSdk.RESOURCE,
+                                ex.getMessage()),
                         ex);
             }
 
@@ -498,7 +503,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             if (bridge == null) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                        "DecodeBox SDK bridge did not register cleanly for " + BundledSdk.RESOURCE);
+                        DecodeBoxMessages.get(
+                                "decodebox.sdk.bridgeRegistration", BundledSdk.RESOURCE));
             }
 
             String initResponse = invokeBridgeOn(inv, bridge, "initialize");
@@ -508,18 +514,16 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             if (!SdkSecurityPolicy.isApiVersionCompatible(apiVersion)) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.INCOMPATIBLE_API_VERSION,
-                        "Incompatible DecodeBox SDK API version '"
-                                + apiVersion
-                                + "'. This add-on requires API v"
-                                + SdkSecurityPolicy.SUPPORTED_API_MAJOR
-                                + ".x.");
+                        DecodeBoxMessages.get(
+                                "decodebox.sdk.incompatible",
+                                apiVersion,
+                                SdkSecurityPolicy.SUPPORTED_API_MAJOR));
             }
             String engineVersion = JsonCodec.asString(initMap, "engineVersion", "").trim();
             if (engineVersion.isEmpty() || !(initMap.get("capabilities") instanceof Map<?, ?>)) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.API_HEALTH_FAILED,
-                        "DecodeBox SDK failed health/metadata validation from "
-                                + BundledSdk.RESOURCE);
+                        DecodeBoxMessages.get("decodebox.sdk.health", BundledSdk.RESOURCE));
             }
 
             List<OperationInfo> ops = new ArrayList<>();
@@ -532,7 +536,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             if (ops.isEmpty()) {
                 throw new DecodeBoxSdkException(
                         DecodeBoxSdkException.API_HEALTH_FAILED,
-                        "DecodeBox SDK returned 0 valid operations from " + BundledSdk.RESOURCE);
+                        DecodeBoxMessages.get("decodebox.sdk.noOperations", BundledSdk.RESOURCE));
             }
 
             OperationCatalogue catalogue = new OperationCatalogue(ops);
@@ -547,7 +551,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
             closeQuietly(engine);
             throw new DecodeBoxSdkException(
                     DecodeBoxSdkException.GRAALJS_INIT_FAILED,
-                    "Failed to initialize DecodeBox SDK in GraalJS: " + ex.getMessage(),
+                    DecodeBoxMessages.get("decodebox.sdk.initialization", ex.getMessage()),
                     ex);
         }
     }
@@ -558,22 +562,18 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         if (msg.contains("DECODEBOX_INVALID_BUNDLE:")) {
             return new DecodeBoxSdkException(
                     DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                    "Script from "
-                            + location
-                            + " is not a valid DecodeBox SDK bundle ("
-                            + msg
-                            + ").",
+                    DecodeBoxMessages.get("decodebox.sdk.invalidScript", location, msg),
                     ex);
         }
         if (msg.contains("DECODEBOX_MISSING_METHODS:")) {
             return new DecodeBoxSdkException(
                     DecodeBoxSdkException.MISSING_SDK_METHODS,
-                    "SDK from " + location + " is missing required methods/fields (" + msg + ").",
+                    DecodeBoxMessages.get("decodebox.sdk.missingMethods", location, msg),
                     ex);
         }
         return new DecodeBoxSdkException(
                 DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                "Failed loading DecodeBox SDK bridge for " + location + ": " + msg,
+                DecodeBoxMessages.get("decodebox.sdk.bridgeLoad", location, msg),
                 ex);
     }
 
@@ -590,7 +590,8 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         } catch (ScriptException | NoSuchMethodException ex) {
             throw new DecodeBoxSdkException(
                     DecodeBoxSdkException.OPERATION_FAILED,
-                    "Failed to invoke DecodeBox bridge method '" + method + "': " + ex.getMessage(),
+                    DecodeBoxMessages.get(
+                            "decodebox.sdk.bridgeInvocation", method, ex.getMessage()),
                     ex);
         }
         return settlement.awaitSettled();
@@ -601,7 +602,11 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
         boolean ok = JsonCodec.asBoolean(envelope, "ok", false);
         if (!ok) {
             String code = JsonCodec.asString(envelope, "code");
-            String message = JsonCodec.asString(envelope, "message", "Unknown SDK error.");
+            String message =
+                    JsonCodec.asString(
+                            envelope,
+                            "message",
+                            DecodeBoxMessages.get("decodebox.sdk.unknownError"));
             throw new DecodeBoxSdkException(code, message);
         }
         return envelope.get("data");
@@ -643,7 +648,7 @@ public final class GraalJsDecodeBoxEngine implements DecodeBoxEngine {
     private static String readResource(String path) throws IOException {
         try (InputStream is = GraalJsDecodeBoxEngine.class.getResourceAsStream(path)) {
             if (is == null) {
-                throw new IOException("Bridge resource not found: " + path);
+                throw new IOException(DecodeBoxMessages.get("decodebox.sdk.missingBridge", path));
             }
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         }

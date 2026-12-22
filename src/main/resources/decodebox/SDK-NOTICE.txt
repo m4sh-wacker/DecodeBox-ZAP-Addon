@@ -6,27 +6,20 @@ and processing require no SDK download or network access. SDK updates ship
 with future add-on releases.
 
 Source       https://github.com/OWASP/DecodeBox
-Git tag      v0.3.5
-Commit       b02360a62e41c101887cc4a579a67800ee29d34d
+Git tag      v0.4.0
+Commit       44cd2128bccbd742f5bc4f6446ad25671939bbe2
 SDK API      1.0.0
-Build ID     b02360a62e41
+Build ID     44cd2128bccb
 Entry point  src/sdk/classic.ts (IIFE exposing globalThis.DecodeBox)
-Artifact     build/sdk/decodebox.js (1,175,833 bytes)
-SHA-256      a9270ab3bd025ccc344e269869efcae831aeaeb5a5103cdc1d2563098832266c
+Artifact     https://decodebox.owasp.org/sdk/v1/0.4.0/decodebox.js
+Manifest     https://decodebox.owasp.org/sdk/v1/0.4.0/SHA256SUMS
+Size         1,185,621 bytes
+SHA-256      234011aae90d5aaeaa194e3ddb9b9e4e2cab0ea137ce7df69a5d2e1ad9e08d8d
 
-Reproducing the bundled file
-
-Use a clean checkout of the tag above. Confirm git rev-parse HEAD matches
-the full commit. This build used Windows x64, Node.js 24.18.0 and npm 11.16.0.
-
-    npm ci
-    npm run build:sdk
-    npm run check:sdk-dist
-
-The official scripts/build-sdk.mjs uses the locked dependencies and derives
-the build ID from Git. Compare build/sdk/SHA256SUMS with the digest above.
-Copy build/sdk/decodebox.js byte-for-byte, including its UTF-8 signature
-and trailing license comment, to src/main/resources/decodebox/decodebox.js.
+Verify the classic script against the versioned manifest and the pin above.
+Copy the archived file byte-for-byte, including its UTF-8 signature and
+trailing license comment, to src/main/resources/decodebox/decodebox.js.
+The binary Git attribute prevents line-ending conversion on checkout.
 
 Licensing
 

@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -154,6 +154,21 @@ public final class OperationArgInfo {
     public String formatOptionDisplay(String option) {
         String label = optionLabels.get(option);
         return (label != null && !label.isEmpty()) ? label + ": " + option : option;
+    }
+
+    /** Validate against the installed catalogue, never the options or bounds in an import. */
+    public boolean acceptsValue(Object candidate) {
+        return switch (type) {
+            case STRING, TEXTAREA, TOGGLE_STRING -> candidate instanceof String;
+            case OPTION ->
+                    candidate instanceof String s && (options.isEmpty() || options.contains(s));
+            case NUMBER ->
+                    candidate instanceof Number n
+                            && Double.isFinite(n.doubleValue())
+                            && (min == null || n.doubleValue() >= min)
+                            && (max == null || n.doubleValue() <= max);
+            case BOOLEAN -> candidate instanceof Boolean;
+        };
     }
 
     public OperationArgInfo withValue(Object nextValue) {

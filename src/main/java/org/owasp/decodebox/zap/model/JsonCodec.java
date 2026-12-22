@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 
 /**
  * Minimal self-contained RFC-8259 JSON parser and serializer.
@@ -37,14 +38,14 @@ public final class JsonCodec {
 
     public static Object parse(String json) {
         if (json == null) {
-            throw new IllegalArgumentException("JSON input must not be null.");
+            throw new IllegalArgumentException(DecodeBoxMessages.get("decodebox.json.null"));
         }
         Parser parser = new Parser(json);
         Object value = parser.parseValue();
         parser.skipWhitespace();
         if (!parser.atEnd()) {
             throw new IllegalArgumentException(
-                    "Unexpected trailing characters in JSON at index " + parser.pos);
+                    DecodeBoxMessages.get("decodebox.json.trailing", String.valueOf(parser.pos)));
         }
         return value;
     }
@@ -53,7 +54,7 @@ public final class JsonCodec {
     public static Map<String, Object> parseObject(String json) {
         Object parsed = parse(json);
         if (!(parsed instanceof Map<?, ?>)) {
-            throw new IllegalArgumentException("Expected JSON object.");
+            throw new IllegalArgumentException(DecodeBoxMessages.get("decodebox.json.object"));
         }
         return (Map<String, Object>) parsed;
     }
@@ -62,7 +63,7 @@ public final class JsonCodec {
     public static List<Object> parseArray(String json) {
         Object parsed = parse(json);
         if (!(parsed instanceof List<?>)) {
-            throw new IllegalArgumentException("Expected JSON array.");
+            throw new IllegalArgumentException(DecodeBoxMessages.get("decodebox.json.array"));
         }
         return (List<Object>) parsed;
     }
@@ -135,7 +136,7 @@ public final class JsonCodec {
         } else if (value instanceof Number n) {
             double d = n.doubleValue();
             if (Double.isNaN(d) || Double.isInfinite(d)) {
-                throw new IllegalArgumentException("JSON does not support NaN or Infinity.");
+                throw new IllegalArgumentException(DecodeBoxMessages.get("decodebox.json.number"));
             }
             if (value instanceof Integer || value instanceof Long) {
                 sb.append(n);
@@ -286,7 +287,7 @@ public final class JsonCodec {
         Object parseValue() {
             skipWhitespace();
             if (atEnd()) {
-                throw error("Unexpected end of JSON");
+                throw error(DecodeBoxMessages.get("decodebox.json.end"));
             }
             char c = src.charAt(pos);
             return switch (c) {
@@ -300,7 +301,7 @@ public final class JsonCodec {
                     if (c == '-' || (c >= '0' && c <= '9')) {
                         yield parseNumber();
                     }
-                    throw error("Unexpected character '" + c + "'");
+                    throw error(DecodeBoxMessages.get("decodebox.json.character", c));
                 }
             };
         }
@@ -358,7 +359,7 @@ public final class JsonCodec {
                 }
                 if (c == '\\') {
                     if (pos >= src.length()) {
-                        throw error("Unterminated escape sequence");
+                        throw error(DecodeBoxMessages.get("decodebox.json.escape"));
                     }
                     char esc = src.charAt(pos++);
                     switch (esc) {
@@ -369,25 +370,28 @@ public final class JsonCodec {
                         case 'r' -> sb.append('\r');
                         case 't' -> sb.append('\t');
                         case 'u' -> sb.append(parseUnicodeEscape());
-                        default -> throw error("Invalid escape '\\" + esc + "'");
+                        default ->
+                                throw error(
+                                        DecodeBoxMessages.get(
+                                                "decodebox.json.invalidEscape", "\\" + esc));
                     }
                 } else {
                     sb.append(c);
                 }
             }
-            throw error("Unterminated string literal");
+            throw error(DecodeBoxMessages.get("decodebox.json.string"));
         }
 
         private char parseUnicodeEscape() {
             if (pos + 4 > src.length()) {
-                throw error("Incomplete unicode escape");
+                throw error(DecodeBoxMessages.get("decodebox.json.unicode"));
             }
             int code = 0;
             for (int i = 0; i < 4; i++) {
                 char hex = src.charAt(pos++);
                 int digit = Character.digit(hex, 16);
                 if (digit < 0) {
-                    throw error("Invalid hex digit in unicode escape: " + hex);
+                    throw error(DecodeBoxMessages.get("decodebox.json.invalidUnicode", hex));
                 }
                 code = (code << 4) | digit;
             }
@@ -396,7 +400,7 @@ public final class JsonCodec {
 
         private Object parseLiteral(String literal, Object value) {
             if (!src.startsWith(literal, pos)) {
-                throw error("Expected '" + literal + "'");
+                throw error(DecodeBoxMessages.get("decodebox.json.expected", literal));
             }
             pos += literal.length();
             return value;
@@ -439,7 +443,7 @@ public final class JsonCodec {
                 pos++;
             }
             if (pos == start) {
-                throw error("Expected digit in number");
+                throw error(DecodeBoxMessages.get("decodebox.json.digit"));
             }
         }
 
@@ -449,13 +453,14 @@ public final class JsonCodec {
 
         private void expect(char expected) {
             if (pos >= src.length() || src.charAt(pos) != expected) {
-                throw error("Expected '" + expected + "'");
+                throw error(DecodeBoxMessages.get("decodebox.json.expected", expected));
             }
             pos++;
         }
 
         private IllegalArgumentException error(String message) {
-            return new IllegalArgumentException(message + " at index " + pos);
+            return new IllegalArgumentException(
+                    DecodeBoxMessages.get("decodebox.json.position", message, String.valueOf(pos)));
         }
     }
 }

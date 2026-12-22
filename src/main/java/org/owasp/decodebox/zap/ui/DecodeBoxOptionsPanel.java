@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -66,7 +66,7 @@ public class DecodeBoxOptionsPanel extends AbstractParamPanel {
 
     @Override
     public String getHelpIndex() {
-        return "decodebox";
+        return "addon.decodebox";
     }
 
     public DecodeBoxSettingsPanel getSettingsPanel() {

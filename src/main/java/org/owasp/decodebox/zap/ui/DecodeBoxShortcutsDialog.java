@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -95,12 +95,27 @@ public class DecodeBoxShortcutsDialog extends JDialog {
         body.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
         String[][] rows = {
-            {"Ctrl+K", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.find")},
-            {"Ctrl+Enter", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.run")},
-            {"Ctrl+B", DecodeBoxMessages.get("decodebox.header.toggleExplorer")},
-            {"Alt+1 / Alt+2 / Alt+3", "Switch Explorer / Suggestions / Detection Tree"},
-            {"Alt+C", DecodeBoxMessages.get("decodebox.output.watermark.shortcut.copy")},
-            {"Ctrl+Z / Ctrl+Y", "Undo / Redo inside Recipe Workspace"}
+            {
+                Shortcuts.text(Shortcuts.FIND),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.find")
+            },
+            {
+                Shortcuts.text(Shortcuts.RUN),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.run")
+            },
+            {
+                Shortcuts.text(Shortcuts.SIDEBAR),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.settings")
+            },
+            {Shortcuts.text(Shortcuts.HINTS), DecodeBoxMessages.get("decodebox.shortcuts.hints")},
+            {
+                Shortcuts.text(Shortcuts.COPY),
+                DecodeBoxMessages.get("decodebox.output.watermark.shortcut.copy")
+            },
+            {
+                Shortcuts.text(Shortcuts.UNDO) + " / " + Shortcuts.text(Shortcuts.REDO),
+                DecodeBoxMessages.get("decodebox.shortcuts.undoRedo")
+            }
         };
 
         for (String[] pair : rows) {
@@ -116,7 +131,7 @@ public class DecodeBoxShortcutsDialog extends JDialog {
             kbd.setOpaque(true);
             kbd.setBackground(t.secondarySurface());
             kbd.setForeground(t.text());
-            kbd.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 11f));
+            kbd.setFont(DecodeBoxTypography.monoFontFor(pair[0], Font.PLAIN, 11f));
             kbd.setBorder(
                     BorderFactory.createCompoundBorder(
                             BorderFactory.createLineBorder(t.border(), 1),
@@ -130,6 +145,8 @@ public class DecodeBoxShortcutsDialog extends JDialog {
 
         body.add(Box.createVerticalStrut(10));
         JTextArea note = new JTextArea(DecodeBoxMessages.get("decodebox.shortcuts.note"));
+        note.setColumns(40);
+        note.setRows(3);
         note.setLineWrap(true);
         note.setWrapStyleWord(true);
         note.setEditable(false);
@@ -177,8 +194,8 @@ public class DecodeBoxShortcutsDialog extends JDialog {
                             }
                         });
 
-        setSize(480, 340);
-        setMinimumSize(new Dimension(400, 280));
+        pack();
+        setMinimumSize(new Dimension(Math.max(480, getWidth()), getHeight()));
         setLocationRelativeTo(owner);
     }
 }

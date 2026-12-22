@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -37,6 +37,8 @@ import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
 import javax.swing.SwingUtilities;
+import org.apache.logging.log4j.LogManager;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,6 +46,7 @@ import org.owasp.decodebox.zap.ExtensionDecodeBox;
 import org.owasp.decodebox.zap.runtime.DecodeBoxEngine;
 import org.owasp.decodebox.zap.sdk.DecodeBoxParam;
 import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
+import org.owasp.decodebox.zap.ui.RecipePanel;
 import org.owasp.decodebox.zap.ui.SavedRecipesDialog;
 import org.owasp.decodebox.zap.ui.ThemeSupport;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTheme;
@@ -64,6 +67,11 @@ class RecipeLibraryImportExportTest {
         Constant.messages.addMessageBundle(
                 ExtensionDecodeBox.PREFIX,
                 ResourceBundle.getBundle("org.owasp.decodebox.zap.resources.Messages"));
+    }
+
+    @AfterAll
+    static void shutdownLogs() {
+        LogManager.shutdown();
     }
 
     private static OperationCatalogue sampleCatalogue() {
@@ -130,6 +138,36 @@ class RecipeLibraryImportExportTest {
                                         16.0)),
                         false);
         return new OperationCatalogue(List.of(fromBase64, xor));
+    }
+
+    @Test
+    void validatesEditedArgumentsAndPreservesQuotedValuesAndFormats() {
+        var cat = sampleCatalogue();
+        var json =
+                """
+                [{"opId":"xor","args":[{"name":"key","value":"0012","toggleValue":"hex"}]}]
+                """;
+        var key = RecipePanel.parseRecipeText(json, cat).get(0).getArgs().get(0);
+        assertEquals("0012", key.getValue());
+        assertEquals("hex", key.getToggleValue());
+        String yaml = "steps:\n  - op: xor\n    args:\n      ";
+        assertEquals(
+                "0012",
+                RecipePanel.parseRecipeText(yaml + "key: \"0012\"", cat)
+                        .get(0)
+                        .getArgs()
+                        .get(0)
+                        .getValue());
+        for (String invalid :
+                List.of(
+                        yaml + "rounds: 17",
+                        yaml + "rounds: true",
+                        json.replace("hex", "bogus"),
+                        yaml + "key: true")) {
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalArgumentException.class,
+                    () -> RecipePanel.parseRecipeText(invalid, cat));
+        }
     }
 
     @Test

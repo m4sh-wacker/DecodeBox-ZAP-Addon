@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -246,7 +246,19 @@ public class SavedRecipesDialog extends JDialog {
         topSection.add(Box.createVerticalStrut(4));
         topSection.add(statusLabel);
 
-        listPanel = new JPanel();
+        listPanel =
+                new JPanel() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public Dimension getPreferredSize() {
+                        Dimension size = super.getPreferredSize();
+                        if (getParent() != null && getParent().getWidth() > 0) {
+                            size.width = getParent().getWidth();
+                        }
+                        return size;
+                    }
+                };
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
         listPanel.setOpaque(true);
         listPanel.setBackground(t.bg());
@@ -360,7 +372,7 @@ public class SavedRecipesDialog extends JDialog {
                 RecipeLibraryCodec.importFromFile(
                         sourcePath, catalogue, existing, DecodeBoxParam.MAX_SAVED_RECIPES);
         if (result.hasError()) {
-            showStatus(localizeImportError(result.errorMessage()), true);
+            showStatus(result.displayMessage(), true);
             return result;
         }
         if (controller != null && !result.importedRecipes().isEmpty()) {
@@ -385,7 +397,9 @@ public class SavedRecipesDialog extends JDialog {
         }
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(DecodeBoxMessages.get("decodebox.library.exportAll"));
-        chooser.setFileFilter(new FileNameExtensionFilter("JSON files (*.json)", "json"));
+        chooser.setFileFilter(
+                new FileNameExtensionFilter(
+                        DecodeBoxMessages.get("decodebox.library.jsonFilter"), "json"));
         chooser.setSelectedFile(new File(RecipeLibraryCodec.DEFAULT_EXPORT_FILENAME));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
@@ -426,7 +440,9 @@ public class SavedRecipesDialog extends JDialog {
         }
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(DecodeBoxMessages.get("decodebox.library.importRecipes"));
-        chooser.setFileFilter(new FileNameExtensionFilter("JSON files (*.json)", "json"));
+        chooser.setFileFilter(
+                new FileNameExtensionFilter(
+                        DecodeBoxMessages.get("decodebox.library.jsonFilter"), "json"));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
@@ -450,35 +466,15 @@ public class SavedRecipesDialog extends JDialog {
         statusLabel.repaint();
     }
 
-    private static String localizeImportError(String raw) {
-        if (raw == null) {
-            return DecodeBoxMessages.get("decodebox.library.import.invalidJson");
-        }
-        return switch (raw) {
-            case "File is too large." ->
-                    DecodeBoxMessages.get("decodebox.library.import.fileTooLarge");
-            case "Invalid JSON file." ->
-                    DecodeBoxMessages.get("decodebox.library.import.invalidJson");
-            case "Expected a versioned recipe export." ->
-                    DecodeBoxMessages.get("decodebox.library.import.expectedVersioned");
-            case "Unsupported export version." ->
-                    DecodeBoxMessages.get("decodebox.library.import.unsupportedVersion");
-            case "Expected a recipe list." ->
-                    DecodeBoxMessages.get("decodebox.library.import.expectedList");
-            case "Too many recipes in file." ->
-                    DecodeBoxMessages.get("decodebox.library.import.tooMany");
-            case "Operation catalogue not loaded." ->
-                    DecodeBoxMessages.get("decodebox.library.import.catalogueNotLoaded");
-            default -> raw;
-        };
-    }
-
     private void saveCurrent() {
         if (currentSteps.isEmpty() || controller == null) {
             return;
         }
         String rawName = nameField.getText();
-        String name = rawName == null || rawName.isBlank() ? "Untitled recipe" : rawName.trim();
+        String name =
+                rawName == null || rawName.isBlank()
+                        ? DecodeBoxMessages.get("decodebox.library.untitled")
+                        : rawName.trim();
         SavedRecipeInfo info =
                 new SavedRecipeInfo(
                         "r-" + UUID.randomUUID().toString().substring(0, 8),
@@ -501,7 +497,12 @@ public class SavedRecipesDialog extends JDialog {
                 DecodeBoxMessages.get("decodebox.library.savedCount", recipes.size()));
         exportAllButton.setEnabled(!recipes.isEmpty());
         if (recipes.isEmpty()) {
-            JLabel empty = new JLabel(DecodeBoxMessages.get("decodebox.library.empty"));
+            WrappedLabel empty = new WrappedLabel(DecodeBoxMessages.get("decodebox.library.empty"));
+            empty.setLineWrap(true);
+            empty.setWrapStyleWord(true);
+            empty.setEditable(false);
+            empty.setFocusable(false);
+            empty.setOpaque(false);
             empty.setFont(DecodeBoxTypography.uiFont(Font.ITALIC, 12f));
             empty.setForeground(t.faintText());
             empty.setBorder(BorderFactory.createEmptyBorder(20, 12, 20, 12));
@@ -530,6 +531,7 @@ public class SavedRecipesDialog extends JDialog {
         JLabel title = new JLabel(recipe.name());
         title.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 12f));
         title.setForeground(t.text());
+        title.setToolTipText(recipe.name());
 
         StringBuilder chainDesc = new StringBuilder();
         for (int i = 0; i < recipe.steps().size(); i++) {
@@ -546,6 +548,7 @@ public class SavedRecipesDialog extends JDialog {
         JLabel sub = new JLabel(chainDesc.toString());
         sub.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
         sub.setForeground(t.faintText());
+        sub.setToolTipText(chainDesc.toString());
 
         JPanel left = new JPanel();
         left.setOpaque(false);

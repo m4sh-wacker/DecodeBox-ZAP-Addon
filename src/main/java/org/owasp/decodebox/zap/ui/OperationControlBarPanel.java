@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,13 +21,8 @@ package org.owasp.decodebox.zap.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Insets;
-import java.awt.LayoutManager;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -58,8 +53,6 @@ public class OperationControlBarPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final JPanel toolbarRow;
-    private final JPanel leftControls;
-    private final JPanel rightControls;
     private final JLabel selectedPrefixLabel;
     private final JButton operationPickerButton;
     private final JLabel flowControlTag;
@@ -139,14 +132,6 @@ public class OperationControlBarPanel extends JPanel {
                     }
                 });
 
-        leftControls = new JPanel(new ControlWrapLayout(FlowLayout.LEFT, 5, 3));
-        leftControls.setOpaque(false);
-        leftControls.add(selectedPrefixLabel);
-        leftControls.add(operationPickerButton);
-        leftControls.add(flowControlTag);
-        leftControls.add(argumentsButton);
-        leftControls.add(addToRecipeButton);
-
         hintsToggleButton =
                 new JButton(
                         DecodeBoxMessages.get("decodebox.detect.hintsToggle"),
@@ -175,7 +160,9 @@ public class OperationControlBarPanel extends JPanel {
                         DecodeBoxMessages.get("decodebox.action.execute"),
                         DecodeBoxIcons.play(11, () -> Color.WHITE));
         runButton.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
-        runButton.setToolTipText(DecodeBoxMessages.get("decodebox.action.execute.tooltip"));
+        runButton.setToolTipText(
+                DecodeBoxMessages.get(
+                        "decodebox.action.execute.tooltip", Shortcuts.text(Shortcuts.RUN)));
         runButton.setEnabled(false);
         runButton.addActionListener(
                 e -> {
@@ -184,16 +171,16 @@ public class OperationControlBarPanel extends JPanel {
                     }
                 });
 
-        rightControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 3));
-        rightControls.setOpaque(false);
-        rightControls.add(hintsToggleButton);
-        rightControls.add(autoBakeCheckBox);
-        rightControls.add(runButton);
-
-        toolbarRow = new JPanel(new ResponsiveToolbarLayout());
-        toolbarRow.setOpaque(true);
-        toolbarRow.add(leftControls);
-        toolbarRow.add(rightControls);
+        toolbarRow =
+                new ResponsiveBar(
+                        6,
+                        List.of(
+                                selectedPrefixLabel,
+                                operationPickerButton,
+                                flowControlTag,
+                                argumentsButton,
+                                addToRecipeButton),
+                        List.of(hintsToggleButton, autoBakeCheckBox, runButton));
 
         argumentsPanel = new ArgumentsPanel(false);
         argumentsPanel.addChangeListener(
@@ -393,7 +380,7 @@ public class OperationControlBarPanel extends JPanel {
         toolbarRow.setBorder(
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createMatteBorder(0, 0, 1, 0, t.border()),
-                        BorderFactory.createEmptyBorder(3, 8, 3, 8)));
+                        BorderFactory.createEmptyBorder(6, 12, 6, 12)));
 
         selectedPrefixLabel.setForeground(t.faintText());
         operationPickerButton.setIcon(
@@ -479,165 +466,13 @@ public class OperationControlBarPanel extends JPanel {
         if (hasOp && currentOperation.isFlowControl() && !recipeFallbackAvailable) {
             runButton.setToolTipText(DecodeBoxMessages.get("decodebox.ops.flowcontrol.notice"));
         } else if (recipeFallbackAvailable && !standaloneRunnable) {
-            runButton.setToolTipText(DecodeBoxMessages.get("decodebox.control.runRecipeTooltip"));
+            runButton.setToolTipText(
+                    DecodeBoxMessages.get(
+                            "decodebox.control.runRecipeTooltip", Shortcuts.text(Shortcuts.RUN)));
         } else {
-            runButton.setToolTipText(DecodeBoxMessages.get("decodebox.action.execute.tooltip"));
-        }
-    }
-
-    /**
-     * Responsive toolbar layout placing left operation controls and right execution actions on a
-     * single row on wide viewports, or giving left controls the full width on row 1 with right
-     * actions right-aligned beneath on row 2 when narrow (zero button truncation).
-     */
-    private final class ResponsiveToolbarLayout implements LayoutManager {
-
-        private static final int GROUP_GAP = 8;
-
-        @Override
-        public void addLayoutComponent(String name, Component comp) {}
-
-        @Override
-        public void removeLayoutComponent(Component comp) {}
-
-        private int resolveWidth(Container target) {
-            int w = target.getWidth();
-            Container p = target;
-            while (w <= 0 && p.getParent() != null) {
-                p = p.getParent();
-                w = p.getWidth();
-            }
-            return w > 0 ? w : 680;
-        }
-
-        private int singleRowWidth(Container group) {
-            int w = 0;
-            Insets in = group.getInsets();
-            int gap = group.getLayout() instanceof FlowLayout fl ? fl.getHgap() : 5;
-            boolean first = true;
-            for (Component c : group.getComponents()) {
-                if (!c.isVisible()) {
-                    continue;
-                }
-                if (!first) {
-                    w += gap;
-                }
-                w += c.getPreferredSize().width;
-                first = false;
-            }
-            return w + in.left + in.right + gap * 2;
-        }
-
-        @Override
-        public Dimension preferredLayoutSize(Container target) {
-            synchronized (target.getTreeLock()) {
-                Insets in = target.getInsets();
-                int availW = Math.max(200, resolveWidth(target) - in.left - in.right);
-                Dimension rightPref = rightControls.getPreferredSize();
-                int leftNatW = singleRowWidth(leftControls);
-                ControlWrapLayout wrapLayout = (ControlWrapLayout) leftControls.getLayout();
-                if (leftNatW + GROUP_GAP + rightPref.width <= availW) {
-                    Dimension leftOneRow = wrapLayout.preferredSizeForWidth(leftControls, leftNatW);
-                    int h = Math.max(leftOneRow.height, rightPref.height) + in.top + in.bottom;
-                    return new Dimension(
-                            leftNatW + GROUP_GAP + rightPref.width + in.left + in.right, h);
-                }
-                Dimension leftWrapped = wrapLayout.preferredSizeForWidth(leftControls, availW);
-                int h = leftWrapped.height + rightPref.height + in.top + in.bottom;
-                return new Dimension(
-                        Math.max(leftWrapped.width, rightPref.width) + in.left + in.right, h);
-            }
-        }
-
-        @Override
-        public Dimension minimumLayoutSize(Container target) {
-            Insets in = target.getInsets();
-            Dimension r = rightControls.getMinimumSize();
-            return new Dimension(
-                    Math.max(220, r.width) + in.left + in.right, r.height + in.top + in.bottom);
-        }
-
-        @Override
-        public void layoutContainer(Container target) {
-            synchronized (target.getTreeLock()) {
-                Insets in = target.getInsets();
-                int availW = Math.max(180, target.getWidth() - in.left - in.right);
-                Dimension rightPref = rightControls.getPreferredSize();
-                int leftNatW = singleRowWidth(leftControls);
-                ControlWrapLayout wrapLayout = (ControlWrapLayout) leftControls.getLayout();
-                if (leftNatW + GROUP_GAP + rightPref.width <= availW) {
-                    int leftW = Math.max(120, availW - GROUP_GAP - rightPref.width);
-                    int rowH =
-                            Math.max(
-                                    wrapLayout.preferredSizeForWidth(leftControls, leftW).height,
-                                    rightPref.height);
-                    leftControls.setBounds(in.left, in.top, leftW, rowH);
-                    rightControls.setBounds(
-                            in.left + availW - rightPref.width, in.top, rightPref.width, rowH);
-                } else {
-                    Dimension leftWrapped = wrapLayout.preferredSizeForWidth(leftControls, availW);
-                    leftControls.setBounds(in.left, in.top, availW, leftWrapped.height);
-                    rightControls.setBounds(
-                            in.left, in.top + leftWrapped.height, availW, rightPref.height);
-                }
-                leftControls.doLayout();
-                rightControls.doLayout();
-            }
-        }
-    }
-
-    /** Flowing horizontal layout that wraps onto secondary lines smoothly on narrow panels. */
-    private static final class ControlWrapLayout extends FlowLayout {
-
-        private static final long serialVersionUID = 1L;
-
-        ControlWrapLayout(int align, int hgap, int vgap) {
-            super(align, hgap, vgap);
-        }
-
-        @Override
-        public Dimension preferredLayoutSize(Container target) {
-            int targetWidth = target.getWidth();
-            Container p = target;
-            while (targetWidth <= 0 && p.getParent() != null) {
-                p = p.getParent();
-                targetWidth = p.getWidth();
-            }
-            if (targetWidth <= 0) {
-                targetWidth = 580;
-            }
-            return preferredSizeForWidth(target, targetWidth);
-        }
-
-        Dimension preferredSizeForWidth(Container target, int targetWidth) {
-            synchronized (target.getTreeLock()) {
-                Insets insets = target.getInsets();
-                int maxWidth =
-                        Math.max(140, targetWidth - insets.left - insets.right - getHgap() * 2);
-                int rowW = 0;
-                int rowH = 0;
-                int totalW = 0;
-                int totalH = insets.top + insets.bottom + getVgap() * 2;
-                for (int i = 0; i < target.getComponentCount(); i++) {
-                    Component m = target.getComponent(i);
-                    if (!m.isVisible()) {
-                        continue;
-                    }
-                    Dimension d = m.getPreferredSize();
-                    int neededW = rowW > 0 ? rowW + getHgap() + d.width : d.width;
-                    if (rowW > 0 && neededW > maxWidth) {
-                        totalW = Math.max(totalW, rowW);
-                        totalH += rowH + getVgap();
-                        rowW = 0;
-                        rowH = 0;
-                    }
-                    rowW = rowW == 0 ? d.width : rowW + getHgap() + d.width;
-                    rowH = Math.max(rowH, d.height);
-                }
-                totalW = Math.max(totalW, rowW);
-                totalH += rowH;
-                return new Dimension(totalW + insets.left + insets.right + getHgap() * 2, totalH);
-            }
+            runButton.setToolTipText(
+                    DecodeBoxMessages.get(
+                            "decodebox.action.execute.tooltip", Shortcuts.text(Shortcuts.RUN)));
         }
     }
 }

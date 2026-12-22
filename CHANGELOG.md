@@ -3,6 +3,18 @@ All notable changes to this add-on will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.1.4] - 2026-12-22
+
+### Changed
+- Bundle the official DecodeBox SDK v0.4.0 (API 1.0.0, 504 operations). Preserve binary input when passing operations and recipes to the SDK.
+
+### Fixed
+- Package the default JavaHelp set and use the `addon.decodebox` target for Options help and navigation.
+- Keep the full short-output note in the layer details and show Suggestions once in the toolbar.
+- Align status information, group toolbar controls when space is limited, and use singular and plural labels. Validate edited recipe arguments and preserve quoted strings and toggle formats.
+- Match shortcut hints to platform key bindings and localize workbench messages.
+- Credit Mohammad Hossein Sadeghian in the original DecodeBox source headers and preserve third-party notices.
+
 ## [0.1.3] - 2026-12-14
 
 ### Changed
@@ -32,8 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Native **Send to DecodeBox** context menu integration (`DecodeBoxContextMenu`, `DecodeBoxMessageContainerMenu`, `DecodeBoxSelectionExtractor`, `DecodeBoxTransferService`) across Request/Response/Requester editors, headers, bodies, raw text views, tables, and explicit History/Sites request & response choices, automatically reopening/focusing the DecodeBox Work Panel and triggering live analysis.
 - Native OWASP DecodeBox design system (`DecodeBoxTheme`, `DecodeBoxTypography`, vector `DecodeBoxIcons`) porting exact Light and Dark CSS tokens, line-numbered monospace editors, and the accent status bar, with Follow ZAP / Dark / Light switching isolated from ZAP's global L&F.
 - Automatic live inspection & multilayer detection (`DecodeBox.inspect()`, `DecodeBox.identify()`, 220 ms debounce, bounded single-slot latest-wins coalescing, Look deeper, confidence bars, evidence chips, findings, and defanged indicators) paired with contextual next-step **Suggestions** (`DecodeBox.hints()`).
-- Auto Bake mode (enabled by default) with stale output badge when disabled and `Ctrl+Enter` manual execution.
-- Unified Explorer-style searchable, category-grouped Operations selector (`Ctrl+K`) and multi-step Recipe workspace (`Ctrl+B` sidebar toggle) with saved recipes persistence and upstream-compatible v1 JSON export/import (`decodebox-recipes.json`).
+- Auto Bake mode (enabled by default) with stale output badge when disabled and manual execution via **Run**.
+- Unified Explorer-style searchable, category-grouped Operations selector and multi-step Recipe workspace (with a sidebar toggle) with saved recipes persistence and upstream-compatible v1 JSON export/import (`decodebox-recipes.json`).
 - Tagged release GitHub Actions workflow packaging and attaching the `.zap` add-on artifact.
 
 ### Fixed
@@ -42,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed Settings horizontal scrolling, clipped labels, and oversized dialog dimensions with a tabbed layout.
 - Kept SDK initialization off the Swing event thread and coalesced Explorer selection preference saves.
 
+[0.1.4]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.0...v0.1.1

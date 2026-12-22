@@ -49,6 +49,13 @@ java {
 }
 
 spotless {
+    java {
+        // Replace the ZAP common plugin's team header, retaining its Java formatter.
+        clearSteps()
+        licenseHeaderFile("gradle/license-header.txt")
+        googleJavaFormat("1.25.2").aosp()
+    }
+
     kotlinGradle {
         ktlint()
     }

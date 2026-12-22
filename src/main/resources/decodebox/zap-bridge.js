@@ -62,6 +62,39 @@
       );
   }
 
+  // The Java boundary transports bytes losslessly as Latin-1. SDK v0.4.0
+  // distinguishes text from bytes in recipes (notably From Data URI).
+  function inputBytes(input) {
+    var bytes = new Uint8Array(input.length);
+    for (var i = 0; i < input.length; i++) {
+      bytes[i] = input.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  // GraalJS builds the SDK's reverse GB18030 table lazily (over 28,000
+  // decoding probes). On a cold JVM this alone can exhaust a step's time
+  // budget. Prime the table with fixed data once, only on first use. The
+  // warm-up bake has its own result and deadline. Never retry a user's
+  // operation or recipe, or change the SDK's limits on the actual request.
+  var gb18030Prepared = false;
+  async function prepareEncoding(steps) {
+    if (gb18030Prepared) return;
+    for (var step of steps) {
+      if (step.disabled || step.opId !== "encode-text" || !step.args) continue;
+      var encoding = Array.isArray(step.args)
+        ? step.args.find(function (arg) { return arg.name === "Encoding"; })?.value
+        : step.args.Encoding;
+      if (encoding === "GB18030 (Simplified Chinese)") {
+        await globalThis.DecodeBox.bake("A", [
+          { opId: "encode-text", args: { Encoding: encoding } },
+        ]);
+        gb18030Prepared = true;
+        return;
+      }
+    }
+  }
+
   globalThis.__decodeboxZapBridge = Object.freeze({
     initialize: function (callback) {
       settleWith(function () {
@@ -90,15 +123,17 @@
 
     executeOperation: function (opId, input, argsJson, callback) {
       var args = argsJson ? JSON.parse(String(argsJson)) : undefined;
-      settleWith(function () {
-        return globalThis.DecodeBox.executeOperation(String(opId), input, args);
+      settleWith(async function () {
+        await prepareEncoding([{ opId: String(opId), args: args }]);
+        return globalThis.DecodeBox.executeOperation(String(opId), inputBytes(input), args);
       }, callback);
     },
 
     bake: function (input, stepsJson, callback) {
       var steps = stepsJson ? JSON.parse(String(stepsJson)) : [];
-      settleWith(function () {
-        return globalThis.DecodeBox.bake(input, steps);
+      settleWith(async function () {
+        await prepareEncoding(steps);
+        return globalThis.DecodeBox.bake(inputBytes(input), steps);
       }, callback);
     },
 

@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 
 /** Immutable metadata for a single DecodeBox SDK operation. */
 public final class OperationInfo {
@@ -61,7 +62,8 @@ public final class OperationInfo {
     public static OperationInfo fromMap(Map<String, Object> map) {
         String id = JsonCodec.asString(map, "id", "");
         String name = JsonCodec.asString(map, "name", id);
-        String category = JsonCodec.asString(map, "category", "Other");
+        String category =
+                JsonCodec.asString(map, "category", DecodeBoxMessages.get("decodebox.ops.other"));
         String description = JsonCodec.asString(map, "description", "");
         boolean flowControl = JsonCodec.asBoolean(map, "isFlowControl", false);
 

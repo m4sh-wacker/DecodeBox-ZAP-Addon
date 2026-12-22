@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -25,13 +25,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
 
 /** Checks applied to the bundled SDK before any JavaScript is evaluated. */
 public final class SdkSecurityPolicy {
 
     public static final String SDK_SHA256 =
-            "a9270ab3bd025ccc344e269869efcae831aeaeb5a5103cdc1d2563098832266c";
+            "234011aae90d5aaeaa194e3ddb9b9e4e2cab0ea137ce7df69a5d2e1ad9e08d8d";
     public static final int SUPPORTED_API_MAJOR = 1;
     public static final int MAX_SDK_BYTES = 10 * 1024 * 1024;
 
@@ -41,15 +42,14 @@ public final class SdkSecurityPolicy {
             throws DecodeBoxSdkException {
         if (bytes == null || bytes.length == 0) {
             throw new DecodeBoxSdkException(
-                    DecodeBoxSdkException.INVALID_JS_BUNDLE, "SDK bundle is empty: " + sourceLabel);
+                    DecodeBoxSdkException.INVALID_JS_BUNDLE,
+                    DecodeBoxMessages.get("decodebox.sdk.empty", sourceLabel));
         }
         if (bytes.length > MAX_SDK_BYTES) {
             throw new DecodeBoxSdkException(
                     DecodeBoxSdkException.SIZE_LIMIT_EXCEEDED,
-                    "SDK bundle exceeds maximum allowed size of "
-                            + (MAX_SDK_BYTES / (1024 * 1024))
-                            + " MiB: "
-                            + sourceLabel);
+                    DecodeBoxMessages.get(
+                            "decodebox.sdk.sizeLimit", MAX_SDK_BYTES / (1024 * 1024), sourceLabel));
         }
 
         String script;
@@ -57,7 +57,9 @@ public final class SdkSecurityPolicy {
             script = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (CharacterCodingException ex) {
             throw new DecodeBoxSdkException(
-                    DecodeBoxSdkException.INVALID_JS_BUNDLE, "Invalid UTF-8 in " + sourceLabel, ex);
+                    DecodeBoxSdkException.INVALID_JS_BUNDLE,
+                    DecodeBoxMessages.get("decodebox.sdk.invalidUtf8", sourceLabel),
+                    ex);
         }
         String content = script.stripLeading();
         if (content.startsWith("\ufeff")) {
@@ -66,12 +68,12 @@ public final class SdkSecurityPolicy {
         if (content.isEmpty() || content.startsWith("<") || script.indexOf('\0') >= 0) {
             throw new DecodeBoxSdkException(
                     DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                    "Expected a JavaScript SDK bundle in " + sourceLabel);
+                    DecodeBoxMessages.get("decodebox.sdk.expectedJs", sourceLabel));
         }
         if (!MessageDigest.isEqual(HexFormat.of().parseHex(SDK_SHA256), sha256(bytes))) {
             throw new DecodeBoxSdkException(
                     DecodeBoxSdkException.CHECKSUM_MISMATCH,
-                    "SHA-256 verification failed for " + sourceLabel + ". Reinstall the add-on.");
+                    DecodeBoxMessages.get("decodebox.sdk.verificationFailed", sourceLabel));
         }
         return script;
     }

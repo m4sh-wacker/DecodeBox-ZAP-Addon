@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,6 +21,7 @@ package org.owasp.decodebox.zap.sdk;
 
 import java.io.IOException;
 import java.io.InputStream;
+import org.owasp.decodebox.zap.DecodeBoxMessages;
 import org.owasp.decodebox.zap.runtime.DecodeBoxSdkException;
 
 /** The only SDK input is the classic script shipped in this add-on. */
@@ -35,7 +36,7 @@ public final class BundledSdk {
         } catch (IOException ex) {
             throw new DecodeBoxSdkException(
                     DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                    "Cannot read bundled SDK " + RESOURCE,
+                    DecodeBoxMessages.get("decodebox.sdk.read", RESOURCE),
                     ex);
         }
     }
@@ -44,7 +45,7 @@ public final class BundledSdk {
         if (input == null) {
             throw new DecodeBoxSdkException(
                     DecodeBoxSdkException.INVALID_JS_BUNDLE,
-                    "Bundled SDK resource missing: " + RESOURCE);
+                    DecodeBoxMessages.get("decodebox.sdk.missing", RESOURCE));
         }
         byte[] bytes = input.readNBytes(SdkSecurityPolicy.MAX_SDK_BYTES + 1);
         return SdkSecurityPolicy.validateAndDecodeBundleBytes(bytes, RESOURCE);

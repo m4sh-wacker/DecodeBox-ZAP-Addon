@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -29,7 +29,6 @@ import java.awt.Font;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,7 +51,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
@@ -295,10 +293,7 @@ public class RecipePanel extends JPanel {
         subRight.add(saveButton);
         subRight.add(clearButton);
 
-        subHeader = new JPanel(new BorderLayout(4, 0));
-        subHeader.setOpaque(true);
-        subHeader.add(subLeft, BorderLayout.WEST);
-        subHeader.add(subRight, BorderLayout.EAST);
+        subHeader = new ResponsiveBar(4, List.of(subLeft), List.of(subRight));
 
         // Error banner when SDK reports step error
         errorBannerArea = new JTextArea();
@@ -416,11 +411,7 @@ public class RecipePanel extends JPanel {
         footerRight.setOpaque(false);
         footerRight.add(runButton);
 
-        footerPanel = new JPanel(new BorderLayout(4, 0));
-        footerPanel.setOpaque(true);
-        footerPanel.setPreferredSize(new Dimension(100, 38));
-        footerPanel.add(footerLeft, BorderLayout.WEST);
-        footerPanel.add(footerRight, BorderLayout.EAST);
+        footerPanel = new ResponsiveBar(4, List.of(footerLeft), List.of(footerRight));
 
         add(topStack, BorderLayout.NORTH);
         add(viewDeck, BorderLayout.CENTER);
@@ -437,9 +428,8 @@ public class RecipePanel extends JPanel {
                         });
         this.argDebounceTimer.setRepeats(false);
 
-        int menuMask = java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
         getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_Z, menuMask), "recipeUndo");
+                .put(Shortcuts.UNDO, "recipeUndo");
         getActionMap()
                 .put(
                         "recipeUndo",
@@ -452,7 +442,7 @@ public class RecipePanel extends JPanel {
                             }
                         });
         getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_Y, menuMask), "recipeRedo");
+                .put(Shortcuts.REDO, "recipeRedo");
         getActionMap()
                 .put(
                         "recipeRedo",
@@ -502,7 +492,9 @@ public class RecipePanel extends JPanel {
     public void setLastDurationMs(double durationMs) {
         this.lastDurationMs = durationMs;
         if (durationMs >= 0.0) {
-            durationLabel.setText(String.format("%.1f ms", durationMs));
+            durationLabel.setText(
+                    DecodeBoxMessages.get(
+                            "decodebox.status.duration", String.format("%.1f", durationMs)));
         } else {
             durationLabel.setText("");
         }
@@ -848,7 +840,15 @@ public class RecipePanel extends JPanel {
                 sb.append("    args:\n");
                 for (OperationArgInfo arg : nonDefaults) {
                     sb.append("      ").append(arg.getName()).append(": ");
-                    sb.append(formatYamlScalar(arg.getValue())).append('\n');
+                    Object value =
+                            arg.getToggleValue() == null
+                                    ? arg.getValue()
+                                    : Map.of(
+                                            "value",
+                                            arg.getValue(),
+                                            "format",
+                                            arg.getToggleValue());
+                    sb.append(JsonCodec.stringify(value)).append('\n');
                 }
             }
         }
@@ -861,7 +861,8 @@ public class RecipePanel extends JPanel {
      */
     public static List<RecipeStepInfo> parseRecipeText(String rawText, OperationCatalogue cat) {
         if (cat == null) {
-            throw new IllegalArgumentException("Active SDK catalogue is not loaded yet.");
+            throw new IllegalArgumentException(
+                    DecodeBoxMessages.get("decodebox.recipe.noCatalogue"));
         }
         String trimmed = rawText == null ? "" : rawText.trim();
         if (trimmed.isEmpty() || "steps: []".equals(trimmed) || "[]".equals(trimmed)) {
@@ -1189,7 +1190,7 @@ public class RecipePanel extends JPanel {
         nameBtn.setFont(DecodeBoxTypography.monoFont(isFlow ? Font.ITALIC : Font.PLAIN, 11.5f));
         nameBtn.setForeground(step.disabled ? t.faintText() : (isFlow ? t.warning() : t.text()));
         if (op != null && !op.getDescription().isBlank()) {
-            nameBtn.setToolTipText(op.getDescription());
+            nameBtn.setToolTipText(op.getName() + " — " + op.getDescription());
         }
         nameBtn.setBorderPainted(false);
         nameBtn.setContentAreaFilled(false);
@@ -1368,21 +1369,48 @@ public class RecipePanel extends JPanel {
         List<Object> rawList;
         if (parsedValue instanceof List<?> list) {
             rawList = new ArrayList<>(list);
-        } else if (parsedValue instanceof Map<?, ?> map && map.containsKey("steps")) {
+        } else if (parsedValue instanceof Map<?, ?> map && map.get("steps") instanceof List<?>) {
             rawList = JsonCodec.asList(map.get("steps"));
         } else {
             throw new IllegalArgumentException(
-                    "Recipe text must be a YAML steps block or JSON array.");
+                    DecodeBoxMessages.get("decodebox.recipe.expectedSteps"));
         }
         List<RecipeStepInfo> out = new ArrayList<>(rawList.size());
         for (int i = 0; i < rawList.size(); i++) {
             Map<String, Object> m = JsonCodec.asMap(rawList.get(i));
             String opId = JsonCodec.asString(m, "op", JsonCodec.asString(m, "opId", ""));
             boolean disabled = JsonCodec.asBoolean(m, "disabled", false);
-            Map<String, Object> argsObj = JsonCodec.asMap(m.get("args"));
+            Map<String, Object> argsObj = readArguments(m.getOrDefault("args", Map.of()), i);
             out.add(buildValidatedStep(i, opId, disabled, argsObj, cat));
         }
         return out;
+    }
+
+    private static Map<String, Object> readArguments(Object args, int idx) {
+        if (args instanceof Map<?, ?>) {
+            return JsonCodec.asMap(args);
+        }
+        if (args instanceof List<?> list) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (Object entry : list) {
+                Map<String, Object> arg = JsonCodec.asMap(entry);
+                if (!(arg.get("name") instanceof String name)
+                        || values.containsKey(name)
+                        || !arg.containsKey("value")
+                        || arg.get("value") == null) {
+                    throw new IllegalArgumentException(
+                            DecodeBoxMessages.get("decodebox.recipe.invalidArgs", idx + 1));
+                }
+                Object value = arg.get("value");
+                if (arg.get("toggleValue") != null) {
+                    value = Map.of("value", value, "format", arg.get("toggleValue"));
+                }
+                values.put(name, value);
+            }
+            return values;
+        }
+        throw new IllegalArgumentException(
+                DecodeBoxMessages.get("decodebox.recipe.invalidArgs", idx + 1));
     }
 
     private static List<RecipeStepInfo> parseYamlRecipe(String text, OperationCatalogue cat) {
@@ -1415,7 +1443,11 @@ public class RecipePanel extends JPanel {
             } else if (inArgs && line.contains(":")) {
                 int colon = line.indexOf(':');
                 String k = unquoteYaml(line.substring(0, colon).trim());
-                String v = unquoteYaml(line.substring(colon + 1).trim());
+                String v = line.substring(colon + 1).trim();
+                if (curArgs.containsKey(k)) {
+                    throw new IllegalArgumentException(
+                            DecodeBoxMessages.get("decodebox.recipe.invalidArgs", out.size() + 1));
+                }
                 curArgs.put(k, parseYamlScalar(v));
             } else if (line.contains(":")) {
                 inArgs = false;
@@ -1428,7 +1460,8 @@ public class RecipePanel extends JPanel {
                     curOp = v;
                 }
             } else {
-                throw new IllegalArgumentException("Unrecognized recipe line: " + line);
+                throw new IllegalArgumentException(
+                        DecodeBoxMessages.get("decodebox.recipe.unknownLine", line));
             }
         }
         if (curOp != null) {
@@ -1444,37 +1477,44 @@ public class RecipePanel extends JPanel {
             Map<String, Object> argOverrides,
             OperationCatalogue cat) {
         if (opId == null || opId.isBlank()) {
-            throw new IllegalArgumentException("Step " + (idx + 1) + " is missing 'op'.");
+            throw new IllegalArgumentException(
+                    DecodeBoxMessages.get("decodebox.recipe.missingOp", idx + 1));
         }
         OperationInfo def =
                 cat.findById(opId)
                         .orElseThrow(
                                 () ->
                                         new IllegalArgumentException(
-                                                "Step "
-                                                        + (idx + 1)
-                                                        + ": unknown SDK operation '"
-                                                        + opId
-                                                        + "'."));
+                                                DecodeBoxMessages.get(
+                                                        "decodebox.recipe.unknownOp",
+                                                        idx + 1,
+                                                        opId)));
         if (argOverrides != null) {
             for (String key : argOverrides.keySet()) {
                 boolean known = def.getArgs().stream().anyMatch(a -> a.getName().equals(key));
                 if (!known) {
                     throw new IllegalArgumentException(
-                            "Step "
-                                    + (idx + 1)
-                                    + ": '"
-                                    + def.getName()
-                                    + "' has no argument '"
-                                    + key
-                                    + "'.");
+                            DecodeBoxMessages.get(
+                                    "decodebox.recipe.unknownArg", idx + 1, def.getName(), key));
                 }
             }
         }
         List<OperationArgInfo> resolved = new ArrayList<>(def.getArgs().size());
         for (OperationArgInfo base : def.getArgs()) {
             if (argOverrides != null && argOverrides.containsKey(base.getName())) {
-                resolved.add(base.withValue(argOverrides.get(base.getName())));
+                Object value = argOverrides.get(base.getName());
+                String format = base.getToggleValue();
+                if (value instanceof Map<?, ?> toggle) {
+                    format = toggle.get("format") instanceof String s ? s : null;
+                    if (format == null || !base.getToggleValues().contains(format)) {
+                        throw invalidArgument(idx, base);
+                    }
+                    value = toggle.get("value");
+                }
+                if (!base.acceptsValue(value)) {
+                    throw invalidArgument(idx, base);
+                }
+                resolved.add(base.withToggle(format, value));
             } else {
                 resolved.add(base);
             }
@@ -1482,22 +1522,9 @@ public class RecipePanel extends JPanel {
         return new RecipeStepInfo(generateUid(def.getId()), def.getId(), resolved, disabled);
     }
 
-    private static String formatYamlScalar(Object v) {
-        if (v == null) {
-            return "\"\"";
-        }
-        if (v instanceof Boolean || v instanceof Number) {
-            return String.valueOf(v);
-        }
-        String s = String.valueOf(v);
-        if (s.isEmpty()
-                || s.contains(":")
-                || s.contains("#")
-                || s.contains("\n")
-                || s.trim().length() != s.length()) {
-            return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
-        }
-        return s;
+    private static IllegalArgumentException invalidArgument(int idx, OperationArgInfo arg) {
+        return new IllegalArgumentException(
+                DecodeBoxMessages.get("decodebox.recipe.invalidArg", idx + 1, arg.getName()));
     }
 
     private static String unquoteYaml(String s) {
@@ -1513,6 +1540,12 @@ public class RecipePanel extends JPanel {
     }
 
     private static Object parseYamlScalar(String s) {
+        if (s.startsWith("\"") || s.startsWith("{")) {
+            return JsonCodec.parse(s);
+        }
+        if (s.startsWith("'")) {
+            return unquoteYaml(s);
+        }
         if ("true".equalsIgnoreCase(s) || "false".equalsIgnoreCase(s)) {
             return Boolean.parseBoolean(s);
         }

@@ -3,7 +3,7 @@
  *
  * ZAP is an HTTP/HTTPS proxy for assessing web application security.
  *
- * Copyright 2026 The ZAP Development Team
+ * Copyright 2026 Mohammad Hossein Sadeghian
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -480,8 +480,15 @@ public class DetectionPanel extends JPanel {
             addSection(buildAlternativesPanel(layersWithAlts, t));
         }
 
-        // 6. Incomplete / Analyse Deeper banner
-        if (!stripCollapsed && terminus != null && !terminus.complete()) {
+        // The summary already explains short output. Keep the full SDK note with the
+        // layer details, but always surface actionable limits and failures.
+        if (!stripCollapsed
+                && terminus != null
+                && !terminus.complete()
+                && (layersExpanded
+                        || decoded.isEmpty()
+                        || explanation == null
+                        || !"tooShort".equals(terminus.reason()))) {
             addSection(buildIncompleteBanner(terminus, insp.decodeDepthUsed(), t));
         }
     }
@@ -703,20 +710,6 @@ public class DetectionPanel extends JPanel {
             actions.add(insightsBtn);
         }
 
-        if (attachedHintsPanel != null) {
-            JButton hintsBtn =
-                    createGhostButton(
-                            DecodeBoxMessages.get("decodebox.detect.hintsToggle"),
-                            hintsExpanded,
-                            t);
-            hintsBtn.setIcon(
-                    DecodeBoxIcons.sparkles(
-                            11, () -> hintsExpanded ? t.accentText() : t.mutedText()));
-            hintsBtn.setToolTipText(DecodeBoxMessages.get("decodebox.detect.hintsTooltip"));
-            hintsBtn.addActionListener(e -> setHintsExpanded(!hintsExpanded));
-            actions.add(hintsBtn);
-        }
-
         JButton collapseBtn = createGhostButton("", false, t);
         collapseBtn.setIcon(DecodeBoxIcons.chevron(11, () -> t.mutedText(), stripCollapsed));
         collapseBtn.setToolTipText(
@@ -768,7 +761,9 @@ public class DetectionPanel extends JPanel {
         if (best.hasSaltInfo()) {
             left.add(
                     createChip(
-                            best.saltPresent() ? "salted" : "no salt",
+                            best.saltPresent()
+                                    ? DecodeBoxMessages.get("decodebox.detect.hash.salted")
+                                    : DecodeBoxMessages.get("decodebox.detect.hash.noSalt"),
                             best.saltPresent() ? t.accentSoft() : t.warningWash(),
                             best.saltPresent() ? t.accentText() : t.warning()));
         }
@@ -792,7 +787,7 @@ public class DetectionPanel extends JPanel {
             addFullWidthRow(details, reasonLbl, detailRow++);
         }
         if (matches.size() > 1) {
-            StringBuilder alt = new StringBuilder("Could also be: ");
+            StringBuilder alt = new StringBuilder();
             for (int i = 1; i < Math.min(matches.size(), 5); i++) {
                 if (i > 1) {
                     alt.append(" \u00B7 ");
@@ -802,7 +797,10 @@ public class DetectionPanel extends JPanel {
                         .append(Math.round(matches.get(i).confidence() * 100))
                         .append("%");
             }
-            JLabel altLbl = new JLabel(alt.toString());
+            JLabel altLbl =
+                    new JLabel(
+                            DecodeBoxMessages.get(
+                                    "decodebox.detect.hash.alternatives", alt.toString()));
             altLbl.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10.5f));
             altLbl.setForeground(t.mutedText());
             addFullWidthRow(details, altLbl, detailRow++);
@@ -842,7 +840,7 @@ public class DetectionPanel extends JPanel {
                     selectedChainLayer != null && selectedChainLayer.getId().equals(layer.getId());
             String text =
                     layer.getDepth() == 0
-                            ? "Input"
+                            ? DecodeBoxMessages.get("decodebox.input.title")
                             : layer.getFormat()
                                     + " "
                                     + Math.round(layer.getConfidence() * 100)
@@ -868,7 +866,11 @@ public class DetectionPanel extends JPanel {
             pills.add(pill);
         }
         if (terminus != null && !terminus.complete()) {
-            pills.add(createChip("more below", t.warningWash(), t.warning()));
+            pills.add(
+                    createChip(
+                            DecodeBoxMessages.get("decodebox.detect.more"),
+                            t.warningWash(),
+                            t.warning()));
         }
 
         wrapper.add(pills, BorderLayout.NORTH);
@@ -892,7 +894,8 @@ public class DetectionPanel extends JPanel {
             layerDetail.add(prevLbl, BorderLayout.CENTER);
 
             if (!selectedChainLayer.getSteps().isEmpty()) {
-                JButton applyLayerBtn = createAccentButton("Apply Layer", t);
+                JButton applyLayerBtn =
+                        createAccentButton(DecodeBoxMessages.get("decodebox.detect.applyLayer"), t);
                 applyLayerBtn.addActionListener(
                         e -> {
                             if (onApplyStepsRequested != null) {
@@ -926,7 +929,7 @@ public class DetectionPanel extends JPanel {
                         BorderFactory.createMatteBorder(1, 0, 0, 0, t.border()),
                         BorderFactory.createEmptyBorder(6, 10, 6, 10)));
 
-        JLabel title = new JLabel("Why we think this is " + format);
+        JLabel title = new JLabel(DecodeBoxMessages.get("decodebox.detect.whyFormat", format));
         title.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
         title.setForeground(t.text());
 
@@ -1045,7 +1048,10 @@ public class DetectionPanel extends JPanel {
             left.setOpaque(false);
             left.add(
                     createChip(
-                            find.format() + " @ offset " + find.offset(),
+                            DecodeBoxMessages.get(
+                                    "decodebox.detect.offset",
+                                    find.format(),
+                                    String.valueOf(find.offset())),
                             t.accentSoft(),
                             t.accentText()));
             String snippet = PayloadCodec.abbreviateSingleLine(find.preview(), 70);
@@ -1139,11 +1145,10 @@ public class DetectionPanel extends JPanel {
                         + (terminus.note() != null && !terminus.note().isBlank()
                                 ? " \u2014 " + terminus.note()
                                 : "");
-        JLabel noteLbl = new JLabel(msg, DecodeBoxIcons.triangleAlert(13, t::warning), JLabel.LEFT);
-        noteLbl.setIconTextGap(7);
-        noteLbl.setFont(DecodeBoxTypography.uiFont(Font.PLAIN, 11f));
-        noteLbl.setForeground(t.warning());
-        banner.add(noteLbl, BorderLayout.CENTER);
+        banner.add(new JLabel(DecodeBoxIcons.triangleAlert(13, t::warning)), BorderLayout.WEST);
+        banner.add(
+                createWrappedText(msg, DecodeBoxTypography.uiFont(Font.PLAIN, 11f), t.warning()),
+                BorderLayout.CENTER);
 
         boolean canDeeper =
                 ("depth".equalsIgnoreCase(terminus.reason())
@@ -1308,44 +1313,22 @@ public class DetectionPanel extends JPanel {
         return decoded.isEmpty() ? 0.0 : min;
     }
 
-    private static final String[] NUMBERS = {
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-        "eleven", "twelve"
-    };
-
-    private static final Map<String, String> ARTICLES =
-            Map.ofEntries(
-                    Map.entry("MD2", "an"),
-                    Map.entry("MD4", "an"),
-                    Map.entry("MD5", "an"),
-                    Map.entry("NTLM", "an"),
-                    Map.entry("LM", "an"),
-                    Map.entry("HMAC", "an"),
-                    Map.entry("RSA", "an"),
-                    Map.entry("XML", "an"),
-                    Map.entry("HTML", "an"),
-                    Map.entry("SHA", "a"),
-                    Map.entry("UUID", "a"),
-                    Map.entry("URL", "a"),
-                    Map.entry("URI", "a"));
-
     private static final Map<String, String> NOUNS =
             Map.of(
-                    "JSON", "a JSON object",
-                    "XML", "an XML document",
-                    "YAML", "a YAML document",
-                    "CSV", "a CSV table",
-                    "HTML", "an HTML fragment",
-                    "Plain text", "plain text");
+                    "JSON", "decodebox.detect.noun.json",
+                    "XML", "decodebox.detect.noun.xml",
+                    "YAML", "decodebox.detect.noun.yaml",
+                    "CSV", "decodebox.detect.noun.csv",
+                    "HTML", "decodebox.detect.noun.html",
+                    "Plain text", "decodebox.detect.noun.plain");
 
     private static final Map<String, String> UNFINISHED =
             Map.of(
-                    "depth", "It stopped at the layer limit, so there may be more underneath.",
-                    "budget", "It ran out of time, so there may be more underneath.",
-                    "cycle", "Decoding began repeating itself, so it stopped there.",
-                    "failed", "The next layer looked decodable but would not decode.",
-                    "tooShort",
-                            "What is left is too short to judge, so there is no saying whether anything is still wrapped around it.");
+                    "depth", "decodebox.detect.ending.depth",
+                    "budget", "decodebox.detect.ending.budget",
+                    "cycle", "decodebox.detect.ending.cycle",
+                    "failed", "decodebox.detect.ending.failed",
+                    "tooShort", "decodebox.detect.ending.tooShort");
 
     private static final List<String> NOTABLE_INDICATORS =
             List.of(
@@ -1359,38 +1342,39 @@ public class DetectionPanel extends JPanel {
                     "cve",
                     "email");
 
-    private static final Map<String, String[]> INDICATOR_WORDS =
+    private static final Map<String, String> INDICATOR_WORDS =
             Map.ofEntries(
-                    Map.entry("url", new String[] {"a URL", "URLs"}),
-                    Map.entry("domain", new String[] {"a hostname", "hostnames"}),
-                    Map.entry("ipv4", new String[] {"an IP address", "IP addresses"}),
-                    Map.entry("ipv6", new String[] {"an IPv6 address", "IPv6 addresses"}),
-                    Map.entry("email", new String[] {"an email address", "email addresses"}),
-                    Map.entry("hash", new String[] {"a hash", "hashes"}),
-                    Map.entry("path", new String[] {"a file path", "file paths"}),
-                    Map.entry("registry", new String[] {"a registry key", "registry keys"}),
-                    Map.entry("command", new String[] {"a shell command", "shell commands"}),
-                    Map.entry("crypto-key", new String[] {"a key", "keys"}),
-                    Map.entry("mac", new String[] {"a MAC address", "MAC addresses"}),
-                    Map.entry("cve", new String[] {"a CVE reference", "CVE references"}),
-                    Map.entry("wallet", new String[] {"a wallet address", "wallet addresses"}));
+                    Map.entry("url", "decodebox.detect.indicator.url"),
+                    Map.entry("domain", "decodebox.detect.indicator.domain"),
+                    Map.entry("ipv4", "decodebox.detect.indicator.ipv4"),
+                    Map.entry("ipv6", "decodebox.detect.indicator.ipv6"),
+                    Map.entry("email", "decodebox.detect.indicator.email"),
+                    Map.entry("command", "decodebox.detect.indicator.command"),
+                    Map.entry("crypto-key", "decodebox.detect.indicator.cryptoKey"),
+                    Map.entry("cve", "decodebox.detect.indicator.cve"),
+                    Map.entry("wallet", "decodebox.detect.indicator.wallet"));
 
     private static String countWord(int n) {
-        return n >= 0 && n < NUMBERS.length ? NUMBERS[n] : String.valueOf(n);
-    }
-
-    private static String articleFor(String word) {
-        String head = word.split("[\\s-]", 2)[0];
-        String known = ARTICLES.get(head.toUpperCase(Locale.ROOT));
-        if (known != null) {
-            return known;
-        }
-        return !word.isEmpty() && "aeiouAEIOU".indexOf(word.charAt(0)) >= 0 ? "an" : "a";
+        return DecodeBoxMessages.get("decodebox.detect.countWord", n);
     }
 
     private static String asNoun(String format) {
-        String mapped = NOUNS.get(format);
-        return mapped != null ? mapped : articleFor(format) + " " + format;
+        String key = NOUNS.get(format);
+        if (key != null) {
+            return DecodeBoxMessages.get(key);
+        }
+        // Keep the English pronunciation hints for SDK names. Translations can
+        // supply the same pattern for both forms in languages without articles.
+        String head = format.split("[\\s-]", 2)[0].toUpperCase(Locale.ROOT);
+        boolean vowelSound =
+                switch (head) {
+                    case "MD2", "MD4", "MD5", "NTLM", "LM", "HMAC", "RSA", "XML", "HTML" -> true;
+                    case "SHA", "UUID", "URL", "URI" -> false;
+                    default -> !head.isEmpty() && "AEIOU".indexOf(head.charAt(0)) >= 0;
+                };
+        return DecodeBoxMessages.get(
+                vowelSound ? "decodebox.detect.noun.vowel" : "decodebox.detect.noun.default",
+                format);
     }
 
     private static String capitalise(String s) {
@@ -1398,6 +1382,11 @@ public class DetectionPanel extends JPanel {
             return "";
         }
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private static String describeLayers(ChainRun run) {
+        return DecodeBoxMessages.get(
+                "decodebox.detect.wrapping", run.count(), countWord(run.count()), run.format());
     }
 
     private static Explanation explain(
@@ -1419,33 +1408,34 @@ public class DetectionPanel extends JPanel {
             List<ChainRun> wrappers = runs.size() > 1 ? runs.subList(0, runs.size() - 1) : runs;
             ChainRun innermost = runs.size() > 1 ? runs.get(runs.size() - 1) : null;
 
-            StringBuilder wb = new StringBuilder();
-            for (int i = 0; i < wrappers.size(); i++) {
-                if (i > 0) {
-                    wb.append(", then ");
-                }
-                ChainRun r = wrappers.get(i);
-                if (r.count() > 1) {
-                    wb.append(countWord(r.count())).append(" layers of ").append(r.format());
-                } else {
-                    wb.append("one layer of ").append(r.format());
-                }
+            String wrappingLayers = "";
+            for (ChainRun run : wrappers) {
+                String layer = describeLayers(run);
+                wrappingLayers =
+                        wrappingLayers.isEmpty()
+                                ? layer
+                                : DecodeBoxMessages.get(
+                                        "decodebox.detect.then", wrappingLayers, layer);
             }
 
             String content;
             if (innermost != null) {
                 content =
                         innermost.count() > 1
-                                ? countWord(innermost.count()) + " layers of " + innermost.format()
+                                ? describeLayers(innermost)
                                 : asNoun(innermost.format());
             } else if (identified != null) {
                 content = asNoun(identified);
             } else if (terminus != null && terminus.complete()) {
-                content = "plain text";
+                content = DecodeBoxMessages.get("decodebox.detect.noun.plain");
             } else {
                 content = null;
             }
-            wrapping = content != null ? wb + " around " + content : wb.toString();
+            wrapping =
+                    content != null
+                            ? DecodeBoxMessages.get(
+                                    "decodebox.detect.around", wrappingLayers, content)
+                            : wrappingLayers;
         }
 
         String indicatorsSentence = describeIndicators(analysis);
@@ -1461,8 +1451,8 @@ public class DetectionPanel extends JPanel {
 
         String headline =
                 wrapping != null
-                        ? capitalise(wrapping) + "."
-                        : "Plain content, with nothing wrapped around it.";
+                        ? DecodeBoxMessages.get("decodebox.detect.headline", capitalise(wrapping))
+                        : DecodeBoxMessages.get("decodebox.detect.plain");
 
         List<String> details = new ArrayList<>(2);
         if (indicatorsSentence != null) {
@@ -1506,26 +1496,22 @@ public class DetectionPanel extends JPanel {
                     n++;
                 }
             }
-            String[] words = INDICATOR_WORDS.get(kind);
-            if (words != null) {
-                phrases.add(n > 1 ? countWord(n) + " " + words[1] : words[0]);
-            }
+            phrases.add(DecodeBoxMessages.get(INDICATOR_WORDS.get(kind), n, countWord(n)));
         }
-        if (phrases.isEmpty()) {
-            return null;
-        }
-        String joined;
-        if (phrases.size() == 1) {
-            joined = phrases.get(0);
-        } else if (phrases.size() == 2) {
-            joined = phrases.get(0) + " and " + phrases.get(1);
-        } else {
-            joined =
-                    String.join(", ", phrases.subList(0, phrases.size() - 1))
-                            + " and "
-                            + phrases.get(phrases.size() - 1);
-        }
-        return "It contains " + joined + ".";
+        String joined =
+                switch (phrases.size()) {
+                    case 1 -> phrases.get(0);
+                    case 2 ->
+                            DecodeBoxMessages.get(
+                                    "decodebox.detect.pair", phrases.get(0), phrases.get(1));
+                    default ->
+                            DecodeBoxMessages.get(
+                                    "decodebox.detect.trio",
+                                    phrases.get(0),
+                                    phrases.get(1),
+                                    phrases.get(2));
+                };
+        return DecodeBoxMessages.get("decodebox.detect.contains", joined);
     }
 
     private static String describeEnding(TerminusInfo terminus) {
@@ -1535,11 +1521,11 @@ public class DetectionPanel extends JPanel {
         if (!terminus.complete()) {
             String mapped = UNFINISHED.get(terminus.reason());
             return mapped != null
-                    ? mapped
-                    : "Decoding stopped before it ran out, so there may be more underneath.";
+                    ? DecodeBoxMessages.get(mapped)
+                    : DecodeBoxMessages.get("decodebox.detect.ending.other");
         }
         if (terminus.oneWay()) {
-            return "That is one-way \u2014 there is nothing under it to decode.";
+            return DecodeBoxMessages.get("decodebox.detect.ending.oneWay");
         }
         return null;
     }
@@ -1586,17 +1572,19 @@ public class DetectionPanel extends JPanel {
 
         @Override
         public Dimension preferredLayoutSize(Container target) {
-            return layoutSize(target, true);
+            return layoutSize(target);
         }
 
         @Override
         public Dimension minimumLayoutSize(Container target) {
-            Dimension minimum = layoutSize(target, false);
+            // FlowLayout lays out preferred-size children even in a minimum-size row.
+            // Keep the wrapped height when GridBagLayout needs to shrink the width.
+            Dimension minimum = preferredLayoutSize(target);
             minimum.width -= (getHgap() + 1);
             return minimum;
         }
 
-        private Dimension layoutSize(Container target, boolean preferred) {
+        private Dimension layoutSize(Container target) {
             synchronized (target.getTreeLock()) {
                 Container strip =
                         SwingUtilities.getAncestorOfClass(ScrollableStripContainer.class, target);
@@ -1636,7 +1624,7 @@ public class DetectionPanel extends JPanel {
                 for (int i = 0; i < nmembers; i++) {
                     Component m = target.getComponent(i);
                     if (m.isVisible()) {
-                        Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
+                        Dimension d = m.getPreferredSize();
                         int neededWidth = rowWidth > 0 ? rowWidth + hgap + d.width : d.width;
                         if (neededWidth > maxWidth && rowWidth > 0) {
                             dim.width = Math.max(dim.width, rowWidth);
