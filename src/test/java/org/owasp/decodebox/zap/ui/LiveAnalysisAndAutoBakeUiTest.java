@@ -360,6 +360,176 @@ class LiveAnalysisAndAutoBakeUiTest {
         }
     }
 
+    @Test
+    void statusAndToolbarsFitChangingWorkbenchWidths() throws Exception {
+        var stub = new InspectableStubEngine();
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    ref[0] = new DecodeBoxPanel(stub, null);
+                    ref[0].startSdkInitialization();
+                });
+        var p = ref[0];
+        try {
+            waitUntil(() -> isPanelReady(p), 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        p.setAutoBakeEnabled(false);
+                        p.getOperationSelector().selectOperationById("from-base64");
+                        var step = stub.catalogue.findById("from-base64").orElseThrow();
+                        p.getRecipePanel().addOperationStep(step);
+                        p.getRecipePanel().addOperationStep(step);
+                        p.getInputArea().setText("U0dWc2JHOD0=");
+                        var errors = p.getStatusErrorLabel();
+                        assertEquals("Errors: 0", errors.getText());
+                        assertFalse(errors.isOpaque());
+                        assertEquals(p.getStatusOpLabel().getFont(), errors.getFont());
+                        assertTrue(p.getInputMetaLabel().getText().endsWith("1 line"));
+                        var status = (ResponsiveBar) errors.getParent();
+                        var auto = findComponents(status, javax.swing.JButton.class).get(0);
+                        assertTrue(auto.isFocusable());
+                        auto.doClick();
+                        assertTrue(p.isAutoBakeEnabled());
+                        auto.doClick();
+                        assertFalse(p.isAutoBakeEnabled());
+                        var input = (ResponsiveBar) p.getInputMetaLabel().getParent();
+                        for (int[] dim :
+                                new int[][] {
+                                    {926, 571},
+                                    {1192, 655},
+                                    {1280, 720},
+                                    {1366, 768},
+                                    {1536, 864},
+                                    {1920, 1080},
+                                    {620, 520},
+                                    {926, 571}
+                                }) {
+                            p.setSize(dim[0], dim[1]);
+                            // A second pass accounts for a changed wrap height without a native
+                            // peer.
+                            layoutTree(p);
+                            layoutTree(p);
+                            assertFits(status);
+                            assertFits(input);
+                            assertFits((ResponsiveBar) p.getSettingsButton().getParent());
+                            if (dim[0] == 620) {
+                                assertFalse(p.getRecipePanel().isVisible());
+                                p.getRecipeToggleButton().doClick();
+                                assertTrue(p.getRecipePanel().isVisible());
+                                assertFalse(p.getLeftSidebarPanel().isVisible());
+                                p.getExplorerToggleButton().doClick();
+                                assertTrue(p.getLeftSidebarPanel().isVisible());
+                                layoutTree(p);
+                                layoutTree(p);
+                            }
+                            assertFits(
+                                    (ResponsiveBar)
+                                            p.getOperationControlBar().getRunButton().getParent());
+                            int baseline = baseline(errors);
+                            assertEquals(baseline, baseline(p.getStatusStateLabel()));
+                            assertEquals(baseline, baseline(p.getStatusOpLabel()));
+                            assertEquals(baseline, baseline(auto));
+                            var actions =
+                                    findComponents(input, javax.swing.JButton.class).stream()
+                                            .filter(
+                                                    b ->
+                                                            b.getText() != null
+                                                                    && !b.getText().isBlank())
+                                            .toList();
+                            assertEquals(4, actions.size());
+                            for (var button : actions)
+                                assertEquals(
+                                        baseline(actions.get(0)),
+                                        baseline(button),
+                                        button.getText());
+                        }
+                        p.setInputEncoding(InputEncoding.HEX);
+                        p.getInputArea().setText("gg");
+                        p.runRecipe();
+                        assertTrue(errors.isOpaque());
+                        assertEquals("Errors: 1", errors.getText());
+                        assertEquals("Error", p.getStatusStateLabel().getText());
+                        p.getInputArea().setText("41");
+                        p.runRecipe();
+                    });
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertFalse(p.getStatusErrorLabel().isOpaque());
+                        assertEquals("Errors: 0", p.getStatusErrorLabel().getText());
+                        assertEquals("Ready", p.getStatusStateLabel().getText());
+                        p.getStatusIoLabel().setText("In: 4096.0 MB · Out: 8192.0 MB");
+                        layoutTree(p);
+                        layoutTree(p);
+                        assertFits((ResponsiveBar) p.getStatusErrorLabel().getParent());
+                    });
+        } finally {
+            SwingUtilities.invokeAndWait(p::dispose);
+        }
+    }
+
+    private static void layoutTree(java.awt.Container parent) {
+        parent.doLayout();
+        for (var component : parent.getComponents()) {
+            if (component.isVisible() && component instanceof java.awt.Container child)
+                layoutTree(child);
+        }
+    }
+
+    private static int baseline(java.awt.Component component) {
+        return component.getY()
+                + component.getBaseline(component.getWidth(), component.getHeight());
+    }
+
+    private static void assertFits(ResponsiveBar bar) {
+        assertTrue(bar.getWidth() > 0);
+        for (var item : bar.getComponents()) {
+            if (!item.isVisible() || item.getPreferredSize().width == 0) continue;
+            assertTrue(bar.contains(item.getX(), item.getY()), item::toString);
+            assertTrue(item.getX() + item.getWidth() <= bar.getWidth(), item::toString);
+            assertTrue(item.getY() + item.getHeight() <= bar.getHeight(), item::toString);
+            assertEquals(item.getPreferredSize().width, item.getWidth(), item::toString);
+            for (var other : bar.getComponents()) {
+                if (item != other && other.isVisible())
+                    assertFalse(item.getBounds().intersects(other.getBounds()), item::toString);
+            }
+        }
+    }
+
+    @Test
+    void manualAnalysisShowsProgressAndCancellationWithoutAnError() throws Exception {
+        var stub = new InspectableStubEngine();
+        var pending = new CompletableFuture<InspectResultInfo>();
+        stub.queuedInspects.add(new CompletableFuture<>());
+        stub.queuedInspects.add(pending);
+        DecodeBoxPanel[] ref = new DecodeBoxPanel[1];
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    ref[0] = new DecodeBoxPanel(stub, null);
+                    ref[0].startSdkInitialization();
+                });
+        var p = ref[0];
+        try {
+            waitUntil(() -> isPanelReady(p), 2500);
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        p.getInputArea().setText("SGVsbG8=");
+                        p.runDetect();
+                        assertEquals("Detecting...", p.getStatusStateLabel().getText());
+                        p.runAutoDecode();
+                        assertTrue(stub.queuedInspects.get(0).isCancelled());
+                        assertEquals("Auto-decoding...", p.getStatusStateLabel().getText());
+                        pending.cancel(false);
+                    });
+            SwingUtilities.invokeAndWait(
+                    () -> {
+                        assertEquals("Cancelled", p.getStatusStateLabel().getText());
+                        assertFalse(p.getStatusErrorLabel().isOpaque());
+                    });
+        } finally {
+            SwingUtilities.invokeAndWait(p::dispose);
+        }
+    }
+
     private static int editorY(DecodeBoxPanel panel) {
         var workspace = panel.getCenterWorkspacePanel();
         workspace.setSize(900, 600);

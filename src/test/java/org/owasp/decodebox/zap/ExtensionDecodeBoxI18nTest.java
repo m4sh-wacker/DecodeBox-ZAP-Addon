@@ -79,6 +79,29 @@ class ExtensionDecodeBoxI18nTest {
     }
 
     @Test
+    void usesSingularOnlyForOneItem() {
+        assertEquals("1 byte", org.owasp.decodebox.zap.model.PayloadCodec.formatByteSize(1));
+        assertEquals("2 bytes", org.owasp.decodebox.zap.model.PayloadCodec.formatByteSize(2));
+        for (int n : new int[] {0, 1, 2}) {
+            String suffix = n == 1 ? "" : "s";
+            assertEquals(
+                    "size · " + n + " line" + suffix,
+                    DecodeBoxMessages.get("decodebox.input.meta", "size", n));
+            assertEquals(
+                    n + " layer" + suffix,
+                    DecodeBoxMessages.get("decodebox.detect.layersCount", n));
+            assertEquals(
+                    "SDK (" + n + " operation" + suffix + ")",
+                    DecodeBoxMessages.get("decodebox.header.sdk.operations", "SDK", n));
+            assertEquals(
+                    n + " candidate" + suffix, DecodeBoxMessages.get("decodebox.detect.count", n));
+            assertEquals(
+                    "Exported " + n + " recipe" + suffix + " to test.",
+                    DecodeBoxMessages.get("decodebox.library.exported", n, "test"));
+        }
+    }
+
+    @Test
     void everyMessageReferenceHasOneNonEmptyDefaultAndValidFormatting() throws Exception {
         Properties defaults =
                 new Properties() {
