@@ -91,9 +91,12 @@ public final class DecodeBoxUiStyle {
         button.putClientProperty(VARIANT_PROP, variant);
         button.putClientProperty(PADDING_PROP, padding);
         button.putClientProperty(SUPPLIER_PROP, themeSupplier);
-        button.setFocusPainted(false);
+        boolean follow = themeSupplier.get().followsZap();
+        button.setFocusPainted(follow);
         button.setRolloverEnabled(true);
-        if (!(button.getUI() instanceof FlatCleanButtonUI)) {
+        if (follow) {
+            if (button.getUI() instanceof FlatCleanButtonUI) button.updateUI();
+        } else if (!(button.getUI() instanceof FlatCleanButtonUI)) {
             button.setUI(new FlatCleanButtonUI());
         }
         if (!Boolean.TRUE.equals(button.getClientProperty(HOVER_INSTALLED))) {
@@ -145,7 +148,7 @@ public final class DecodeBoxUiStyle {
                 case PRIMARY_SOLID -> {
                     if (t.isDark()) {
                         bg = blendColor(t.accent(), t.surface(), 0.38);
-                        fg = blendColor(t.statusFg(), t.mutedText(), 0.85);
+                        fg = blendColor(t.primaryFg(), t.mutedText(), 0.85);
                     } else {
                         bg = blendColor(t.accent(), t.secondarySurface(), 0.16);
                         fg = blendColor(t.text(), t.mutedText(), 0.80);
@@ -171,8 +174,13 @@ public final class DecodeBoxUiStyle {
         } else {
             switch (variant) {
                 case PRIMARY_SOLID -> {
-                    bg = hovered ? blendColor(t.accent(), t.statusFg(), 0.14) : t.accent();
-                    fg = t.statusFg();
+                    bg =
+                            t.followsZap()
+                                    ? t.primaryBg()
+                                    : hovered
+                                            ? blendColor(t.accent(), t.statusFg(), 0.14)
+                                            : t.accent();
+                    fg = t.primaryFg();
                     borderColor = t.accent();
                 }
                 case PRIMARY_SOFT -> {
@@ -275,8 +283,20 @@ public final class DecodeBoxUiStyle {
         field.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
     }
 
+    private static boolean useHostToggle(AbstractButton button, DecodeBoxTheme theme) {
+        if (!theme.followsZap()) return false;
+        button.setIcon(null);
+        button.setSelectedIcon(null);
+        button.setDisabledIcon(null);
+        button.setDisabledSelectedIcon(null);
+        button.setFocusPainted(true);
+        button.setForeground(button.isEnabled() ? theme.text() : theme.faintText());
+        return true;
+    }
+
     public static void styleCheckBox(JCheckBox cb, Supplier<DecodeBoxTheme> themeSupplier) {
         cb.setOpaque(false);
+        if (useHostToggle(cb, themeSupplier.get())) return;
         cb.setFocusPainted(false);
         cb.setIcon(new ThemeToggleIcon(false, false, themeSupplier));
         cb.setSelectedIcon(new ThemeToggleIcon(false, true, themeSupplier));
@@ -288,6 +308,7 @@ public final class DecodeBoxUiStyle {
 
     public static void styleRadioButton(JRadioButton rb, Supplier<DecodeBoxTheme> themeSupplier) {
         rb.setOpaque(false);
+        if (useHostToggle(rb, themeSupplier.get())) return;
         rb.setFocusPainted(false);
         rb.setIcon(new ThemeToggleIcon(true, false, themeSupplier));
         rb.setSelectedIcon(new ThemeToggleIcon(true, true, themeSupplier));
@@ -300,7 +321,9 @@ public final class DecodeBoxUiStyle {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void styleComboBox(JComboBox combo, Supplier<DecodeBoxTheme> themeSupplier) {
         DecodeBoxTheme t = themeSupplier.get();
-        if (!(combo.getUI() instanceof ThemedComboBoxUI)) {
+        if (t.followsZap()) {
+            if (combo.getUI() instanceof ThemedComboBoxUI) combo.updateUI();
+        } else if (!(combo.getUI() instanceof ThemedComboBoxUI)) {
             combo.setUI(new ThemedComboBoxUI(themeSupplier));
         }
         combo.setOpaque(true);
@@ -312,7 +335,9 @@ public final class DecodeBoxUiStyle {
 
     public static void styleSpinner(JSpinner spinner, Supplier<DecodeBoxTheme> themeSupplier) {
         DecodeBoxTheme t = themeSupplier.get();
-        if (!(spinner.getUI() instanceof ThemedSpinnerUI)) {
+        if (t.followsZap()) {
+            if (spinner.getUI() instanceof ThemedSpinnerUI) spinner.updateUI();
+        } else if (!(spinner.getUI() instanceof ThemedSpinnerUI)) {
             spinner.setUI(new ThemedSpinnerUI(themeSupplier));
         }
         spinner.setOpaque(true);
@@ -336,8 +361,12 @@ public final class DecodeBoxUiStyle {
     public static void installTabbedPaneUI(
             JTabbedPane tabbedPane, Supplier<DecodeBoxTheme> themeSupplier) {
         tabbedPane.setOpaque(true);
-        tabbedPane.setUI(new DecodeBoxTabbedPaneUI(themeSupplier));
         DecodeBoxTheme t = themeSupplier.get();
+        if (t.followsZap()) {
+            if (tabbedPane.getUI() instanceof DecodeBoxTabbedPaneUI) tabbedPane.updateUI();
+        } else if (!(tabbedPane.getUI() instanceof DecodeBoxTabbedPaneUI)) {
+            tabbedPane.setUI(new DecodeBoxTabbedPaneUI(themeSupplier));
+        }
         tabbedPane.setBackground(t.bg());
         tabbedPane.setForeground(t.text());
     }
@@ -419,7 +448,7 @@ public final class DecodeBoxUiStyle {
                     g2.setStroke(new BasicStroke(1.25f));
                     g2.drawOval(x + 1, y + 1, 13, 13);
                     if (selected) {
-                        g2.setColor(t.statusFg());
+                        g2.setColor(t.onAccent());
                         g2.fillOval(x + 5, y + 5, 5, 5);
                     }
                 } else {
@@ -429,7 +458,7 @@ public final class DecodeBoxUiStyle {
                     g2.setStroke(new BasicStroke(1.25f));
                     g2.drawRoundRect(x + 1, y + 1, 13, 13, 3, 3);
                     if (selected) {
-                        g2.setColor(t.statusFg());
+                        g2.setColor(t.onAccent());
                         g2.setStroke(
                                 new BasicStroke(
                                         1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -531,7 +560,7 @@ public final class DecodeBoxUiStyle {
             lbl.setBorder(BorderFactory.createEmptyBorder(3, 7, 3, 7));
             if (isSelected) {
                 lbl.setBackground(t.listActive());
-                lbl.setForeground(t.text());
+                lbl.setForeground(t.listForeground());
             } else {
                 lbl.setBackground(index < 0 ? t.secondarySurface() : t.surface());
                 lbl.setForeground(t.text());

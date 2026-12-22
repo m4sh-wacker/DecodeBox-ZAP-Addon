@@ -398,7 +398,7 @@ public class RecipePanel extends JPanel {
         runButton =
                 new JButton(
                         DecodeBoxMessages.get("decodebox.recipe.run"),
-                        DecodeBoxIcons.play(11, () -> Color.WHITE));
+                        DecodeBoxIcons.play(11, () -> themeSupplier.get().primaryFg()));
         runButton.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
         runButton.addActionListener(
                 e -> {
@@ -1067,7 +1067,7 @@ public class RecipePanel extends JPanel {
         DecodeBoxUiStyle.configureButton(
                 runButton, variant, new Insets(5, 12, 5, 12), themeSupplier);
         if (variant == DecodeBoxUiStyle.ButtonVariant.PRIMARY_SOLID) {
-            runButton.setIcon(DecodeBoxIcons.play(11, () -> Color.WHITE));
+            runButton.setIcon(DecodeBoxIcons.play(11, () -> themeSupplier.get().primaryFg()));
         } else {
             runButton.setIcon(DecodeBoxIcons.play(11, t::accentText));
         }

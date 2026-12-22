@@ -114,7 +114,7 @@ public class SearchHintsPanel extends JPanel {
         runButton =
                 new JButton(
                         DecodeBoxMessages.get("decodebox.search.run"),
-                        DecodeBoxIcons.sparkles(12, () -> Color.WHITE));
+                        DecodeBoxIcons.sparkles(12, () -> themeSupplier.get().primaryFg()));
         runButton.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
         runButton.addActionListener(
                 e -> {
@@ -437,7 +437,7 @@ public class SearchHintsPanel extends JPanel {
             JButton applyBtn =
                     new JButton(
                             DecodeBoxMessages.get("decodebox.search.apply"),
-                            DecodeBoxIcons.play(10, () -> Color.WHITE));
+                            DecodeBoxIcons.play(10, () -> themeSupplier.get().primaryFg()));
             applyBtn.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11f));
             DecodeBoxUiStyle.configureButton(
                     applyBtn,

@@ -350,8 +350,7 @@ public class DecodeBoxSettingsPanel extends JPanel {
         setBackground(t.surface());
 
         if (tabbedPane != null) {
-            tabbedPane.setBackground(t.bg());
-            tabbedPane.setForeground(t.text());
+            DecodeBoxUiStyle.installTabbedPaneUI(tabbedPane, this::resolvePreviewTheme);
             for (JScrollPane sp : tabScrollPanes) {
                 sp.setBackground(t.bg());
                 sp.setBorder(BorderFactory.createEmptyBorder());
@@ -671,7 +670,7 @@ public class DecodeBoxSettingsPanel extends JPanel {
                 themeSwatchBar,
                 DecodeBoxMessages.get("decodebox.settings.swatch.accent"),
                 t.accent(),
-                t.statusFg());
+                t.onAccent());
         addSwatch(
                 themeSwatchBar,
                 DecodeBoxMessages.get("decodebox.settings.swatch.success"),
@@ -686,7 +685,7 @@ public class DecodeBoxSettingsPanel extends JPanel {
                 themeSwatchBar,
                 DecodeBoxMessages.get("decodebox.status.error"),
                 t.error(),
-                t.statusFg());
+                t.onError());
         themeSwatchBar.revalidate();
         themeSwatchBar.repaint();
     }

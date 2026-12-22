@@ -220,6 +220,108 @@ class DecodeBoxThemeAndPreferencesTest {
                 });
     }
 
+    @Test
+    void followZapUsesTheActualPaletteAndSelectionPairsEvenWithoutABrightnessChange()
+            throws Exception {
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    var previous = new java.util.HashMap<String, Object>();
+                    var host =
+                            Map.ofEntries(
+                                    Map.entry("Panel.background", new Color(0xe4f8ff)),
+                                    Map.entry("Label.foreground", new Color(0x102433)),
+                                    Map.entry("TextArea.background", new Color(0xf3ffff)),
+                                    Map.entry("TextArea.foreground", new Color(0x202653)),
+                                    Map.entry("TextArea.selectionBackground", new Color(0x173752)),
+                                    Map.entry("TextArea.selectionForeground", new Color(0xffffef)),
+                                    Map.entry("List.selectionBackground", new Color(0x144e36)),
+                                    Map.entry("List.selectionForeground", new Color(0xeeffee)),
+                                    Map.entry("Component.accentColor", new Color(0x216648)),
+                                    Map.entry("Button.default.background", new Color(0xe0eeee)),
+                                    Map.entry("Button.default.foreground", new Color(0x102030)),
+                                    Map.entry("StatusBar.background", new Color(0xd6ebdb)),
+                                    Map.entry("StatusBar.foreground", new Color(0x252122)));
+                    DecodeBoxPanel panel = null;
+                    try {
+                        host.forEach((key, value) -> previous.put(key, UIManager.put(key, value)));
+                        var param = new DecodeBoxParam();
+                        param.load(new ZapXmlConfiguration());
+                        panel =
+                                new DecodeBoxPanel(
+                                        new DecodeBoxSdkController(param, minimalStubEngine()),
+                                        null,
+                                        null);
+                        var theme = panel.getActiveTheme();
+                        assertTrue(theme.followsZap());
+                        assertFalse(theme.isDark());
+                        assertEquals(host.get("Panel.background"), theme.surface());
+                        assertEquals(host.get("Label.foreground"), theme.text());
+                        assertEquals(host.get("Component.accentColor"), theme.accent());
+                        assertEquals(
+                                host.get("TextArea.background"),
+                                panel.getInputArea().getBackground());
+                        assertEquals(
+                                host.get("TextArea.foreground"),
+                                panel.getOutputArea().getForeground());
+                        assertEquals(
+                                host.get("TextArea.selectionBackground"),
+                                panel.getInputArea().getSelectionColor());
+                        assertEquals(
+                                host.get("TextArea.selectionForeground"),
+                                panel.getInputArea().getSelectedTextColor());
+                        assertEquals(host.get("List.selectionBackground"), theme.listActive());
+                        assertEquals(host.get("List.selectionForeground"), theme.listForeground());
+                        assertEquals(host.get("Button.default.foreground"), theme.primaryFg());
+                        assertEquals(
+                                host.get("StatusBar.background"),
+                                panel.getStatusErrorLabel().getParent().getBackground());
+                        assertEquals(
+                                host.get("StatusBar.foreground"),
+                                panel.getStatusErrorLabel().getForeground());
+
+                        Color second = new Color(0xfff0e4);
+                        UIManager.put("Panel.background", second);
+                        panel.refreshTheme();
+                        assertFalse(panel.getActiveTheme().isDark());
+                        assertEquals(second, panel.getActiveTheme().surface());
+                        assertEquals(second, UIManager.getColor("Panel.background"));
+                        assertSame(
+                                DecodeBoxTheme.DARK,
+                                DecodeBoxTheme.resolve(DecodeBoxThemeMode.DARK));
+                        assertSame(
+                                DecodeBoxTheme.LIGHT,
+                                DecodeBoxTheme.resolve(DecodeBoxThemeMode.LIGHT));
+                    } finally {
+                        if (panel != null) panel.dispose();
+                        previous.forEach(UIManager::put);
+                    }
+                });
+    }
+
+    @Test
+    void followZapUsesDarkHostColorsAndKeepsLightSelectionTextReadable() throws Exception {
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    var bg = UIManager.put("Panel.background", new Color(0x102935));
+                    var fg = UIManager.put("Label.foreground", new Color(0xe0ffff));
+                    var sel = UIManager.put("List.selectionBackground", Color.WHITE);
+                    var selFg = UIManager.put("List.selectionForeground", Color.WHITE);
+                    try {
+                        var theme = DecodeBoxTheme.resolve(DecodeBoxThemeMode.FOLLOW_ZAP);
+                        assertTrue(theme.isDark());
+                        assertRgb(0x102935, theme.surface());
+                        assertRgb(0xe0ffff, theme.text());
+                        assertEquals(Color.BLACK, theme.listForeground());
+                        assertNotEquals(theme.error(), theme.onError());
+                    } finally {
+                        UIManager.put("Panel.background", bg);
+                        UIManager.put("Label.foreground", fg);
+                        UIManager.put("List.selectionBackground", sel);
+                        UIManager.put("List.selectionForeground", selFg);
+                    }
+                });
+    }
+
     private static DecodeBoxEngine minimalStubEngine() {
         OperationCatalogue cat =
                 new OperationCatalogue(

@@ -876,7 +876,10 @@ public class DecodeBoxPanel extends AbstractPanel {
         this.lafListener =
                 evt -> {
                     if ("lookAndFeel".equals(evt.getPropertyName())) {
-                        SwingUtilities.invokeLater(this::refreshTheme);
+                        SwingUtilities.invokeLater(
+                                () -> {
+                                    if (!disposed) refreshTheme();
+                                });
                     }
                 };
         UIManager.addPropertyChangeListener(this.lafListener);
@@ -2921,6 +2924,7 @@ public class DecodeBoxPanel extends AbstractPanel {
         boolean hasError = currentErrorMessage != null && !currentErrorMessage.isBlank();
         statusErrorLabel.setVisible(true);
         statusErrorLabel.setOpaque(hasError);
+        styleStatusError(activeTheme);
         if (hasError) {
             statusErrorLabel.setText(DecodeBoxMessages.get("decodebox.status.errorsOne"));
         } else {
@@ -2931,6 +2935,11 @@ public class DecodeBoxPanel extends AbstractPanel {
         int enabledSteps = recipePanel.getEnabledStepCount();
         statusOpLabel.setText(
                 DecodeBoxMessages.get("decodebox.status.steps", enabledSteps, totalSteps));
+    }
+
+    private void styleStatusError(DecodeBoxTheme t) {
+        statusErrorLabel.setBackground(t.followsZap() ? t.error() : DecodeBoxTheme.LIGHT.error());
+        statusErrorLabel.setForeground(statusErrorLabel.isOpaque() ? t.onError() : t.statusFg());
     }
 
     private void styleHeaderToggleButtons() {
@@ -3092,12 +3101,9 @@ public class DecodeBoxPanel extends AbstractPanel {
             }
         }
 
-        // Accent Status Bar (#9d4edd / #5a189a, white fg)
         statusBar.setBackground(t.statusBg());
         statusStateLabel.setForeground(t.statusFg());
-        // The darker error red maintains contrast against white status text in both themes.
-        statusErrorLabel.setBackground(DecodeBoxTheme.LIGHT.error());
-        statusErrorLabel.setForeground(t.statusFg());
+        styleStatusError(t);
         statusOpLabel.setForeground(t.statusFg());
         statusAutoBakeButton.setForeground(t.statusFg());
         statusDurationLabel.setForeground(t.statusFg());

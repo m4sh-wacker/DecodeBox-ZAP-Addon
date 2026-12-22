@@ -201,16 +201,15 @@ public class CodeEditorPane extends JPanel {
             return;
         }
         setBackground(theme.bg());
-        textArea.setBackground(textArea.isEditable() ? theme.bg() : theme.surface());
-        textArea.setForeground(theme.text());
+        var paper = textArea.isEditable() || theme.followsZap() ? theme.bg() : theme.surface();
+        textArea.setBackground(paper);
+        textArea.setForeground(theme.editorText());
         textArea.setCaretColor(theme.accentText());
         textArea.setSelectionColor(theme.selectionBg());
         textArea.setSelectedTextColor(theme.selectionFg());
 
-        scrollPane.setBackground(textArea.isEditable() ? theme.bg() : theme.surface());
-        scrollPane
-                .getViewport()
-                .setBackground(textArea.isEditable() ? theme.bg() : theme.surface());
+        scrollPane.setBackground(paper);
+        scrollPane.getViewport().setBackground(paper);
         scrollPane.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, theme.border()));
         gutter.applyTheme(theme);
         scrollPane.repaint();

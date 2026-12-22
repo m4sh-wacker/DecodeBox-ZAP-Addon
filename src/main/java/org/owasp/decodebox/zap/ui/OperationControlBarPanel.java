@@ -20,7 +20,6 @@
 package org.owasp.decodebox.zap.ui;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Font;
 import java.awt.Insets;
 import java.util.List;
@@ -158,7 +157,7 @@ public class OperationControlBarPanel extends JPanel {
         runButton =
                 new JButton(
                         DecodeBoxMessages.get("decodebox.action.execute"),
-                        DecodeBoxIcons.play(11, () -> Color.WHITE));
+                        DecodeBoxIcons.play(11, () -> themeSupplier.get().primaryFg()));
         runButton.setFont(DecodeBoxTypography.uiFont(Font.BOLD, 11.5f));
         runButton.setToolTipText(
                 DecodeBoxMessages.get(
@@ -443,7 +442,7 @@ public class OperationControlBarPanel extends JPanel {
                         11,
                         () ->
                                 runVariant == DecodeBoxUiStyle.ButtonVariant.PRIMARY_SOLID
-                                        ? Color.WHITE
+                                        ? t.primaryFg()
                                         : t.faintText()));
 
         argsDrawerPanel.setBackground(t.secondarySurface());

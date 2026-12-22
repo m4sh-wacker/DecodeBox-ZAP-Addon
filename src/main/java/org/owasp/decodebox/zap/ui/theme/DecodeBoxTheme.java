@@ -20,6 +20,7 @@
 package org.owasp.decodebox.zap.ui.theme;
 
 import java.awt.Color;
+import java.awt.SystemColor;
 import javax.swing.UIManager;
 import org.zaproxy.zap.utils.DisplayUtils;
 
@@ -105,6 +106,11 @@ public final class DecodeBoxTheme {
                     blend(0x5a189a, 0.18, hex(0xffffff)), // selection bg
                     hex(0x1f1f1f)); // selection fg
 
+    private final boolean followsZap;
+    private final Color editorText;
+    private final Color primaryBg;
+    private final Color primaryFg;
+    private final Color listForeground;
     private final boolean dark;
     private final Color bg;
     private final Color surface;
@@ -175,6 +181,11 @@ public final class DecodeBoxTheme {
             Color listActive,
             Color selectionBg,
             Color selectionFg) {
+        followsZap = false;
+        editorText = text;
+        primaryBg = accent;
+        primaryFg = statusFg;
+        listForeground = text;
         this.dark = dark;
         this.bg = bg;
         this.surface = surface;
@@ -211,6 +222,181 @@ public final class DecodeBoxTheme {
         this.selectionFg = selectionFg;
     }
 
+    /**
+     * Snapshot Swing defaults on the EDT. Do not retain UIResource instances across L&F changes.
+     */
+    private DecodeBoxTheme() {
+        followsZap = true;
+        surface = color(SystemColor.control, "Panel.background", "control");
+        text =
+                color(
+                        SystemColor.controlText,
+                        "Label.foreground",
+                        "Panel.foreground",
+                        "controlText");
+        bg = color(surface, "TextArea.background", "TextField.background", "window");
+        editorText = color(text, "TextArea.foreground", "TextField.foreground");
+        dark = luminance(surface) < luminance(text);
+        secondarySurface = color(surface, "Button.background", "ToolBar.background");
+        elevatedSurface = color(blend(text.getRGB(), 0.09, surface), "Button.hoverBackground");
+        gutterBg = color(surface, "TextArea.gutterBackground", "TableHeader.background");
+        border =
+                color(blend(text.getRGB(), 0.22, surface), "Separator.foreground", "controlShadow");
+        borderStrong =
+                color(border, "Component.borderColor", "Button.borderColor", "controlDkShadow");
+        indentGuide = color(border, "Tree.hash");
+        mutedText = readable(color(text, "Label.disabledForeground"), surface, text);
+        faintText =
+                readable(
+                        color(blend(text.getRGB(), 0.74, surface), "Label.disabledForeground"),
+                        surface,
+                        text);
+
+        listActive =
+                color(
+                        SystemColor.textHighlight,
+                        "List.selectionBackground",
+                        "Table.selectionBackground",
+                        "textHighlight");
+        listForeground =
+                readable(
+                        color(
+                                SystemColor.textHighlightText,
+                                "List.selectionForeground",
+                                "Table.selectionForeground",
+                                "textHighlightText"),
+                        listActive,
+                        text);
+        selectionBg =
+                color(listActive, "TextArea.selectionBackground", "TextField.selectionBackground");
+        selectionFg =
+                readable(
+                        color(
+                                listForeground,
+                                "TextArea.selectionForeground",
+                                "TextField.selectionForeground"),
+                        selectionBg,
+                        editorText);
+        listHover = color(blend(listActive.getRGB(), 0.15, surface), "List.hoverBackground");
+
+        accent =
+                color(
+                        listActive,
+                        "Component.accentColor",
+                        "TabbedPane.underlineColor",
+                        "Button.default.background",
+                        "Component.focusColor");
+        accentText =
+                readable(
+                        color(accent, "Component.linkColor", "Hyperlink.foreground"),
+                        surface,
+                        text);
+        accentSoft = blend(accent.getRGB(), 0.15, surface);
+        accentLine = color(accent, "Component.focusColor", "Focus.color");
+        accentWash = blend(accent.getRGB(), 0.08, surface);
+        primaryBg = color(accent, "Button.default.background");
+        primaryFg = readable(color(listForeground, "Button.default.foreground"), primaryBg, text);
+        tabActiveBg = color(bg, "TabbedPane.selectedBackground", "TabbedPane.selected");
+        tabInactiveBg = color(surface, "TabbedPane.background");
+        tabActiveFg = readable(color(text, "TabbedPane.selectedForeground"), tabActiveBg, text);
+        tabInactiveFg = color(text, "TabbedPane.foreground");
+        tabActiveLine = color(accent, "TabbedPane.underlineColor");
+        statusBg = color(surface, "StatusBar.background", "ToolBar.background");
+        statusFg =
+                readable(color(text, "StatusBar.foreground", "ToolBar.foreground"), statusBg, text);
+
+        // Some look and feels provide icon colors only. Keep the hue but ensure readable text.
+        success =
+                semanticColor(
+                        dark ? hex(0x65ca92) : hex(0x21753a), "Actions.Green", "Objects.Green");
+        warning =
+                semanticColor(
+                        dark ? hex(0xffc454) : hex(0x854d0e),
+                        "Actions.Yellow",
+                        "Component.warning.focusedBorderColor");
+        error =
+                semanticColor(
+                        dark ? hex(0xff8080) : hex(0xb3261e),
+                        "Actions.Red",
+                        "Component.error.focusedBorderColor");
+        successWash = blend(success.getRGB(), 0.10, surface);
+        warningWash = blend(warning.getRGB(), 0.10, surface);
+        errorWash = blend(error.getRGB(), 0.10, surface);
+    }
+
+    private static Color color(Color fallback, String... keys) {
+        for (String key : keys) {
+            Color c = UIManager.getColor(key);
+            if (c != null && c.getAlpha() != 0) {
+                return c.getAlpha() == 255
+                        ? new Color(c.getRGB())
+                        : blend(c.getRGB(), c.getAlpha() / 255.0, fallback);
+            }
+        }
+        return fallback;
+    }
+
+    private Color semanticColor(Color fallback, String... keys) {
+        Color base = color(fallback, keys);
+        for (int i = 0; i < 10; i++) {
+            Color candidate = blend(text.getRGB(), i / 10.0, base);
+            if (contrast(candidate, blend(candidate.getRGB(), 0.10, surface)) >= 4.5) {
+                return candidate;
+            }
+        }
+        return text;
+    }
+
+    private static Color readable(Color fg, Color bg, Color alternative) {
+        if (contrast(fg, bg) >= 4.5) return fg;
+        if (contrast(alternative, bg) >= 4.5) return alternative;
+        return contrast(Color.BLACK, bg) > contrast(Color.WHITE, bg) ? Color.BLACK : Color.WHITE;
+    }
+
+    private static double contrast(Color first, Color second) {
+        double a = luminance(first), b = luminance(second);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }
+
+    private static double luminance(Color c) {
+        return 0.2126 * linear(c.getRed())
+                + 0.7152 * linear(c.getGreen())
+                + 0.0722 * linear(c.getBlue());
+    }
+
+    private static double linear(int channel) {
+        double v = channel / 255.0;
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+
+    public boolean followsZap() {
+        return followsZap;
+    }
+
+    public Color editorText() {
+        return editorText;
+    }
+
+    public Color listForeground() {
+        return listForeground;
+    }
+
+    public Color primaryBg() {
+        return primaryBg;
+    }
+
+    public Color primaryFg() {
+        return primaryFg;
+    }
+
+    public Color onAccent() {
+        return followsZap ? readable(primaryFg, accent, text) : statusFg;
+    }
+
+    public Color onError() {
+        return followsZap ? readable(statusFg, error, text) : statusFg;
+    }
+
     public static DecodeBoxTheme resolve(DecodeBoxThemeMode mode) {
         if (mode == DecodeBoxThemeMode.DARK) {
             return DARK;
@@ -218,7 +404,7 @@ public final class DecodeBoxTheme {
         if (mode == DecodeBoxThemeMode.LIGHT) {
             return LIGHT;
         }
-        return isZapDark() ? DARK : LIGHT;
+        return new DecodeBoxTheme();
     }
 
     public static boolean isZapDark() {
@@ -382,14 +568,17 @@ public final class DecodeBoxTheme {
     }
 
     public Color activityBg() {
+        if (followsZap) return secondarySurface;
         return dark ? surface : hex(0xe8e8e8);
     }
 
     public Color activityFg() {
+        if (followsZap) return text;
         return dark ? hex(0xffffff) : hex(0x1f1f1f);
     }
 
     public Color activityFgDim() {
+        if (followsZap) return faintText;
         return dark ? hex(0x8c8c8c) : hex(0x616161);
     }
 

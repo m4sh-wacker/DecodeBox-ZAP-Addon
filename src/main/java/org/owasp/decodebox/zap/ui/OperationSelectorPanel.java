@@ -428,7 +428,7 @@ public class OperationSelectorPanel extends JPanel {
         explorerList.setBackground(t.surface());
         explorerList.setForeground(t.text());
         explorerList.setSelectionBackground(t.listActive());
-        explorerList.setSelectionForeground(t.text());
+        explorerList.setSelectionForeground(t.listForeground());
         explorerScroll.setBackground(t.surface());
         explorerScroll.getViewport().setBackground(t.surface());
 
@@ -900,7 +900,10 @@ public class OperationSelectorPanel extends JPanel {
                 OperationInfo op = opEntry.operation();
                 boolean isActiveSelection =
                         selectedOperation != null && selectedOperation.getId().equals(op.getId());
-                if (isSelected || isActiveSelection) {
+                boolean selected = isSelected || isActiveSelection;
+                boolean nativeSelection = selected && t.followsZap();
+                Color highlight = nativeSelection ? t.listForeground() : t.accentText();
+                if (selected) {
                     setBackground(t.listActive());
                     setBorder(
                             BorderFactory.createCompoundBorder(
@@ -919,32 +922,39 @@ public class OperationSelectorPanel extends JPanel {
 
                 chevronOrIcon.setIcon(
                         DecodeBoxIcons.fileCode(
-                                12, () -> op.isFlowControl() ? t.warning() : t.accentText()));
+                                12,
+                                () ->
+                                        op.isFlowControl() && !nativeSelection
+                                                ? t.warning()
+                                                : highlight));
                 titleLabel.setIcon(null);
                 titleLabel.setFont(
                         DecodeBoxTypography.uiFontFor(
                                 op.getName(),
                                 op.isFlowControl() ? Font.ITALIC : Font.PLAIN,
                                 12.5f));
-                titleLabel.setForeground(op.isFlowControl() ? t.mutedText() : t.text());
+                titleLabel.setForeground(
+                        nativeSelection
+                                ? t.listForeground()
+                                : op.isFlowControl() ? t.mutedText() : t.text());
                 titleLabel.setText(op.getName());
                 if (opEntry.matchStart() >= 0) {
-                    titleLabel.highlight(opEntry.matchStart(), opEntry.matchEnd(), t.accentText());
+                    titleLabel.highlight(opEntry.matchStart(), opEntry.matchEnd(), highlight);
                 }
 
                 trailingLabel.setFont(DecodeBoxTypography.monoFont(Font.PLAIN, 10f));
                 if (opEntry.matchedAlias() != null) {
-                    trailingLabel.setForeground(t.accentText());
+                    trailingLabel.setForeground(highlight);
                     trailingLabel.setText(opEntry.matchedAlias());
                 } else if (op.isFlowControl()) {
-                    trailingLabel.setForeground(t.warning());
+                    trailingLabel.setForeground(nativeSelection ? t.listForeground() : t.warning());
                     trailingLabel.setText(DecodeBoxMessages.get("decodebox.ops.recipe"));
                 } else {
                     trailingLabel.setText("");
                 }
 
                 if (index == hoveredRow || isActiveSelection) {
-                    addIconLabel.setIcon(DecodeBoxIcons.plus(11, () -> t.accentText()));
+                    addIconLabel.setIcon(DecodeBoxIcons.plus(11, () -> highlight));
                     addIconLabel.setVisible(true);
                 } else {
                     addIconLabel.setIcon(null);
