@@ -122,9 +122,16 @@ class DecodeBoxPackageTest {
                 var navigation = xml(zip, HELP + file);
                 var items = navigation.getElementsByTagName(navigation.getTagName() + "item");
                 assertTrue(items.getLength() > 0, file);
-                assertEquals(HOME, ((Element) items.item(0)).getAttribute("target"));
+                var navTargets = new java.util.ArrayList<String>();
                 for (int i = 0; i < items.getLength(); i++) {
+                    // Parent items (User Guide, Add Ons) only group entries and have no target.
                     String target = ((Element) items.item(i)).getAttribute("target");
+                    if (!target.isEmpty()) {
+                        navTargets.add(target);
+                    }
+                }
+                assertEquals(HOME, navTargets.get(0));
+                for (String target : navTargets) {
                     assertTrue(targets.contains(target), target);
                 }
             }
