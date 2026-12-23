@@ -3,7 +3,7 @@
 <toc version="2.0">
   <tocitem text="ZAP User Guide" tocid="toplevelitem">
     <tocitem text="Add Ons" tocid="addons">
-      <tocitem text="DecodeBox" image="addon.decodebox-icon" target="addon.decodebox"/>
+      <tocitem text="DecodeBox" image="addon.decodebox.icon" target="addon.decodebox"/>
     </tocitem>
   </tocitem>
 </toc>
