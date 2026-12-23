@@ -3,6 +3,12 @@ All notable changes to this add-on will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.1.5] - 2026-12-23
+
+### Fixed
+- Nest DecodeBox help under **ZAP User Guide > Add Ons** using `ZapTocView` and add the DecodeBox help icon.
+- Package the Follow ZAP Theme fix from `main` in a clean tagged release (previously only included in the replaced `0.1.4` download).
+
 ## [0.1.4] - 2026-12-22
 
 ### Changed
@@ -55,6 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed Settings horizontal scrolling, clipped labels, and oversized dialog dimensions with a tabbed layout.
 - Kept SDK initialization off the Swing event thread and coalesced Explorer selection preference saves.
 
+[0.1.5]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.1...v0.1.2
