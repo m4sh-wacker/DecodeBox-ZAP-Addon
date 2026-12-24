@@ -123,12 +123,9 @@ public final class DecodeBoxSdkController {
         DecodeBoxUiPreferences current = getUiPreferences();
         DecodeBoxThemeMode next =
                 switch (current.themeMode()) {
-                    case FOLLOW_ZAP ->
-                            org.owasp.decodebox.zap.ui.theme.DecodeBoxTheme.isZapDark()
-                                    ? DecodeBoxThemeMode.LIGHT
-                                    : DecodeBoxThemeMode.DARK;
-                    case DARK -> DecodeBoxThemeMode.LIGHT;
                     case LIGHT -> DecodeBoxThemeMode.DARK;
+                    case DARK -> DecodeBoxThemeMode.FOLLOW_ZAP;
+                    case FOLLOW_ZAP -> DecodeBoxThemeMode.LIGHT;
                 };
         updateUiPreferences(current.withThemeMode(next), persistImmediately);
     }

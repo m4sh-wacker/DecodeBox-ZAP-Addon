@@ -27,15 +27,33 @@ import org.owasp.decodebox.zap.ui.theme.DecodeBoxThemeMode;
 public final class ThemeSupport {
 
     private static volatile DecodeBoxThemeMode activeMode = DecodeBoxThemeMode.FOLLOW_ZAP;
+    private static volatile DecodeBoxTheme followSnapshot;
 
     private ThemeSupport() {}
 
     public static void setActiveMode(DecodeBoxThemeMode mode) {
         activeMode = mode == null ? DecodeBoxThemeMode.FOLLOW_ZAP : mode;
+        invalidate();
+    }
+
+    /**
+     * Drops the cached "Follow ZAP" snapshot; call whenever ZAP's Look and Feel may have changed.
+     */
+    public static void invalidate() {
+        followSnapshot = null;
     }
 
     public static DecodeBoxTheme activeTheme() {
-        return DecodeBoxTheme.resolve(activeMode);
+        DecodeBoxThemeMode mode = activeMode;
+        if (mode != DecodeBoxThemeMode.FOLLOW_ZAP) {
+            return DecodeBoxTheme.resolve(mode);
+        }
+        DecodeBoxTheme snapshot = followSnapshot;
+        if (snapshot == null) {
+            snapshot = DecodeBoxTheme.resolve(mode);
+            followSnapshot = snapshot;
+        }
+        return snapshot;
     }
 
     public static boolean isDark() {
