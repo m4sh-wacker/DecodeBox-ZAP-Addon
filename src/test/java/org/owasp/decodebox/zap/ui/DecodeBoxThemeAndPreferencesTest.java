@@ -322,6 +322,29 @@ class DecodeBoxThemeAndPreferencesTest {
                 });
     }
 
+    @Test
+    void followSnapshotIsCachedUntilInvalidated() throws Exception {
+        SwingUtilities.invokeAndWait(
+                () -> {
+                    ThemeSupport.setActiveMode(DecodeBoxThemeMode.FOLLOW_ZAP);
+                    var old = UIManager.put("Panel.background", new Color(0x102935));
+                    try {
+                        ThemeSupport.invalidate();
+                        var first = ThemeSupport.activeTheme();
+                        assertSame(first, ThemeSupport.activeTheme());
+                        assertRgb(0x102935, first.surface());
+
+                        UIManager.put("Panel.background", new Color(0xfafafa));
+                        assertSame(first, ThemeSupport.activeTheme());
+                        ThemeSupport.invalidate();
+                        assertRgb(0xfafafa, ThemeSupport.activeTheme().surface());
+                    } finally {
+                        UIManager.put("Panel.background", old);
+                        ThemeSupport.invalidate();
+                    }
+                });
+    }
+
     private static DecodeBoxEngine minimalStubEngine() {
         OperationCatalogue cat =
                 new OperationCatalogue(

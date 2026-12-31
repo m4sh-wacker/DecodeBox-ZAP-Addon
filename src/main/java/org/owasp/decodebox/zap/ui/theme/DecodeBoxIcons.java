@@ -274,6 +274,26 @@ public final class DecodeBoxIcons {
                 });
     }
 
+    /** Monochrome ZAP mark: a ring with a lightning bolt inside. */
+    public static Icon zapCircle(int size, Supplier<Color> color) {
+        return strokeIcon(
+                size,
+                color,
+                (g, f) -> {
+                    g.draw(new Ellipse2D.Float(2f * f, 2f * f, 20f * f, 20f * f));
+                    GeneralPath p = new GeneralPath();
+                    p.moveTo(13.2f * f, 5.5f * f);
+                    p.lineTo(7.6f * f, 13.2f * f);
+                    p.lineTo(11.6f * f, 13.2f * f);
+                    p.lineTo(10.8f * f, 18.5f * f);
+                    p.lineTo(16.4f * f, 10.8f * f);
+                    p.lineTo(12.4f * f, 10.8f * f);
+                    p.closePath();
+                    g.fill(p);
+                    g.draw(p);
+                });
+    }
+
     public static Icon copy(int size, Supplier<Color> color) {
         return strokeIcon(
                 size,

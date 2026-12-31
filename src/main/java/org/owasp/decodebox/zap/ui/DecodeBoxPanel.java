@@ -104,6 +104,7 @@ import org.owasp.decodebox.zap.sdk.DecodeBoxSdkController;
 import org.owasp.decodebox.zap.sdk.DecodeBoxUiPreferences;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxIcons;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTheme;
+import org.owasp.decodebox.zap.ui.theme.DecodeBoxThemeMode;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxTypography;
 import org.owasp.decodebox.zap.ui.theme.DecodeBoxUiStyle;
 import org.parosproxy.paros.extension.AbstractPanel;
@@ -399,7 +400,6 @@ public class DecodeBoxPanel extends AbstractPanel {
         shortcutsButton.addActionListener(e -> openShortcutsDialog());
 
         themeToggleButton = new JButton();
-        themeToggleButton.setToolTipText(DecodeBoxMessages.get("decodebox.header.theme.tooltip"));
         themeToggleButton.setPreferredSize(new Dimension(26, 26));
         themeToggleButton.addActionListener(e -> controller.cycleThemeMode(true));
 
@@ -939,10 +939,26 @@ public class DecodeBoxPanel extends AbstractPanel {
 
     /** Refreshes active theme colors immediately without touching ZAP's global L&F. */
     public void refreshTheme() {
+        ThemeSupport.invalidate();
         DecodeBoxTheme resolved = DecodeBoxTheme.resolve(activePreferences.themeMode());
         this.activeTheme = resolved;
         ThemeSupport.setActiveMode(activePreferences.themeMode());
         applyDecodeBoxTheme(resolved);
+    }
+
+    /**
+     * Called by Swing whenever ZAP applies a Look and Feel or theme change, including FlatLaf theme
+     * switches that do not fire a {@code lookAndFeel} property change.
+     */
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        if (activeTheme != null && activePreferences != null && !disposed) {
+            SwingUtilities.invokeLater(
+                    () -> {
+                        if (!disposed) refreshTheme();
+                    });
+        }
     }
 
     public DecodeBoxTheme getActiveTheme() {
@@ -2989,10 +3005,15 @@ public class DecodeBoxPanel extends AbstractPanel {
                 new Insets(4, 5, 4, 5),
                 () -> activeTheme);
 
+        DecodeBoxThemeMode mode = activePreferences.themeMode();
         themeToggleButton.setIcon(
-                t.isDark()
-                        ? DecodeBoxIcons.sun(14, t::mutedText)
-                        : DecodeBoxIcons.moon(14, t::mutedText));
+                switch (mode) {
+                    case LIGHT -> DecodeBoxIcons.sun(14, t::mutedText);
+                    case DARK -> DecodeBoxIcons.moon(14, t::mutedText);
+                    case FOLLOW_ZAP -> DecodeBoxIcons.zapCircle(14, t::mutedText);
+                });
+        themeToggleButton.setToolTipText(
+                DecodeBoxMessages.get("decodebox.header.theme.tooltip", mode.getLabel()));
         DecodeBoxUiStyle.configureButton(
                 themeToggleButton,
                 DecodeBoxUiStyle.ButtonVariant.GHOST,
