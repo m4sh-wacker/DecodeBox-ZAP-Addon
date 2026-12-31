@@ -3,7 +3,7 @@ All notable changes to this add-on will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## [0.1.6] - 2027-01-01
 
 ### Changed
 - The header theme button now cycles through DecodeBox Light, DecodeBox Dark, and Follow ZAP Theme, and shows the current mode.
@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed Settings horizontal scrolling, clipped labels, and oversized dialog dimensions with a tabbed layout.
 - Kept SDK initialization off the Swing event thread and coalesced Explorer selection preference saves.
 
+[0.1.6]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/compare/v0.1.2...v0.1.3
